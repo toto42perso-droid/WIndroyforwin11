@@ -34,6 +34,13 @@ function Extract-Zip([string]$archive, [string]$destination) {
     $base = [IO.Path]::GetFullPath($destination).TrimEnd('\') + '\'
     $zip = [IO.Compression.ZipFile]::OpenRead([IO.Path]::GetFullPath($archive))
     try {
+        # Stop before extraction when Windows' legacy path limit would be exceeded.
+        foreach ($entry in $zip.Entries) {
+            $length = $base.Length + $entry.FullName.Length
+            if ($length -ge 240) {
+                throw "Chemin trop long pour Windows ($length caracteres). Fermez cette fenetre, deplacez tout le dossier Android-portable-Windows vers un chemin court comme C:\Users\<votre-nom>\AP, puis relancez Preparer.bat."
+            }
+        }
         foreach ($entry in $zip.Entries) {
             $name = $entry.FullName.Replace('/', '\')
             if ([string]::IsNullOrWhiteSpace($name)) { continue }
@@ -61,7 +68,7 @@ try {
     if (-not [Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -notin @('AMD64', 'x86')) {
         throw 'Windows x64 est requis ; ARM64 n est pas pris en charge par ce script.'
     }
-    Write-Host 'Preparation locale Android 10 - correctif extraction v2. Aucun pilote ni droit administrateur ne sera demande.'
+    Write-Host 'Preparation locale Android 10 - correctif chemins v3. Aucun pilote ni droit administrateur ne sera demande.'
     Write-Host 'Le telechargement des outils Android est soumis aux conditions Google :'
     Write-Host 'https://developer.android.com/studio/terms'
     $consent = Read-Host 'Acceptez-vous ces conditions pour telecharger les outils ? (o/n)'

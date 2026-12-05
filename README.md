@@ -12,7 +12,7 @@ Ce dépôt contient un **prototype de lanceur et de panneau de contrôle**, pas 
 
 ## Préparation automatique sans administrateur (Windows 11 x64)
 
-1. Placez le projet dans un dossier inscriptible, par exemple dans votre profil utilisateur, et vérifiez que plusieurs Go sont disponibles. Une connexion Internet est nécessaire.
+1. Placez le projet dans un dossier inscriptible **au chemin court**, par exemple `C:\Users\votre-nom\AP` : les outils Android contiennent des chemins très longs et peuvent dépasser la limite de Windows. Vérifiez que plusieurs Go sont disponibles. Une connexion Internet est nécessaire.
 2. Double-cliquez sur `Preparer.bat`. Le script demande votre accord pour les conditions des outils Google, télécharge et vérifie les archives Python, JDK et outils SDK, puis vous laisse lire et accepter chaque licence SDK. Répondez `no` si l'outil demande un profil matériel personnalisé. Il installe Android 10 (API 29), crée l'AVD `PortableAndroid` et n'installe aucun pilote d'hyperviseur.
 3. Lancez `Lancer.bat` puis cliquez sur **Démarrer**. Le premier démarrage peut être extrêmement long. Les ports 5554 et 5555 doivent être libres. La fenêtre de l'émulateur affiche ses propres erreurs de démarrage.
 
