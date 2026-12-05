@@ -52,8 +52,10 @@ try {
         Check-Exit 'Extraction Python'
         if (-not (Test-Path (Join-Path $root 'python\python.exe'))) { throw 'Archive Python inattendue.' }
     }
-    & (Join-Path $root 'python\python.exe') -c 'import tkinter; print("Python et Tkinter disponibles")'
+    # Avoid nested quotes: Windows PowerShell 5.1 can strip them in native arguments.
+    & (Join-Path $root 'python\python.exe') -c 'import tkinter'
     Check-Exit 'Verification Python/Tkinter'
+    Write-Host 'Python et Tkinter disponibles.'
 
     if (-not (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.exe'))) {
         $archive = Join-Path $staging 'jdk.zip'
