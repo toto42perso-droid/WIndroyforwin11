@@ -5,7 +5,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / 'Android-portable-Windows.zip'
 FILES = [
-    '.gitignore', 'README.md', 'Lancer.bat', 'Preparer.bat', 'Preparer-32bits.bat', 'Test-QEMU.bat', 'setup.ps1',
+    '.gitignore', 'README.md', 'TUTORIEL.txt', 'Lancer.bat', 'Preparer.bat', 'Preparer-32bits.bat', 'Test-QEMU.bat', 'setup.ps1',
     'windroy_portable/app.py', 'windroy_portable/core.py', 'windroy_portable/qemu_probe.py',
     'tests/test_core.py', 'tests/test_qemu_probe.py', 'tools/creer_zip.py',
 ]

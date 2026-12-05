@@ -1,0 +1,144 @@
+TUTORIEL — ESSAYER ANDROID SUR WINDOWS SANS HYPERVISEUR
+========================================================
+
+IMPORTANT
+---------
+Ceci est un prototype expérimental, pas une version modifiée de Windroy.
+Le démarrage d'Android avec QEMU n'est pas garanti. L'émulation du processeur
+est entièrement logicielle : elle peut être très lente. Aucun hyperviseur,
+pilote ou droit administrateur n'est demandé par les scripts du projet.
+
+Le test QEMU n'a pas de réseau et ne propose pas encore le menu de capteurs
+ni l'installation automatique d'APK. Le mode Live ne conserve pas les données.
+L'installation sur disque virtuel est expérimentale : certains ISO peuvent
+échouer ou ne pas démarrer. Ne modifie jamais les disques physiques du PC.
+
+1. PRÉPARER LE DOSSIER
+-----------------------
+Décompresse Android-portable-Windows.zip dans un endroit inscriptible au chemin
+court, par exemple C:\Users\TON-NOM\AP. Évite Program Files.
+
+Si tu possèdes déjà une installation du projet, ferme toutes ses fenêtres.
+Tu peux copier les nouveaux fichiers par-dessus, mais conserve les dossiers
+python, sdk, qemu, images, .android, .runtime et donnees-qemu existants :
+ils contiennent les outils, les images ou tes données. Ne supprime pas
+android.qcow2 si tu veux conserver le disque virtuel déjà créé.
+
+Le dossier peut ressembler à ceci :
+
+  AP\
+    Test-QEMU.bat
+    Preparer.bat
+    windroy_portable\
+    python\python.exe
+    qemu\qemu-system-x86_64.exe
+    qemu\qemu-img.exe
+    qemu\share\bios-256k.bin
+    images\Android 10 x64 (User).iso
+    donnees-qemu\android.qcow2   (créé seulement si tu demandes un disque)
+    .runtime\qemu-test.log       (créé après un essai)
+
+Si Python n'est pas déjà présent, lance Preparer.bat. Le script télécharge aussi
+le SDK Android et une image Android 10 ; il demande l'acceptation des licences.
+Il peut demander plusieurs Go et une connexion Internet. Son émulateur Google
+est une piste séparée qui n'a pas fonctionné lors des essais précédents.
+
+2. TÉLÉCHARGER QEMU
+-------------------
+Ouvre : https://github.com/jzombie/lab-qemu-portable/releases/tag/qemu-v11.1.3
+Télécharge : qemu-portable-win-x64-UCRT64-11.1.3.zip
+
+Ce programme est un binaire tiers, pas un téléchargement fourni ou vérifié sur
+Windows par ce projet. Vérifie son origine, sa licence et son empreinte SHA-256 :
+6e7f5b637a226ecc8dc41489acf73d84f7129b53bc1728be1b362ce1f6cd880f
+
+Pour calculer l'empreinte dans PowerShell, adapte le chemin puis tape :
+Get-FileHash -Algorithm SHA256 -LiteralPath "C:\chemin\vers\qemu.zip"
+Compare la valeur Hash à celle ci-dessus ; si elle diffère, ne lance pas le fichier.
+
+Décompresse TOUTE l'archive dans un dossier qemu à côté de Test-QEMU.bat.
+Le fichier qemu-system-x86_64.exe et le dossier share doivent être au même
+niveau. Garde aussi les DLL, qemu-img.exe et les autres fichiers de l'archive.
+
+3. TÉLÉCHARGER UNE IMAGE ANDROID
+--------------------------------
+Pour essayer une image plus petite, ouvre :
+https://archive.org/details/androidx86-10-isos
+Dans la liste, choisis « Android 10 x64 (User).iso » (environ 727 Mio).
+
+Attention : c'est une compilation NON OFFICIELLE d'un tiers, basée sur le code
+Android-x86. Sa provenance et ses risques doivent être évalués avant utilisation ;
+le Play Store n'est pas inclus. Elle n'a pas été testée ici avec QEMU sous Windows.
+Vérifie l'intégrité du fichier avec une empreinte fiable publiée par son auteur
+si disponible. Un ISO plus petit ne garantit pas un meilleur fonctionnement.
+
+Crée un dossier images à côté de Test-QEMU.bat et place l'ISO dedans. Tu peux
+conserver les autres ISO, mais ne les mélange pas avec les fichiers QEMU.
+
+4. PREMIER ESSAI : LIVE, SANS DISQUE
+------------------------------------
+1) Ferme Android Studio et les autres émulateurs si possible.
+2) Double-clique sur Test-QEMU.bat.
+3) Vérifie le chemin vers qemu\qemu-system-x86_64.exe.
+4) Clique sur Parcourir pour sélectionner ton ISO dans images.
+5) Coche « Live : pas de disque », puis « 2. Démarrer QEMU ».
+6) Dans le menu Android-x86, si disponible, choisis :
+   Advanced Options -> Live - No Hardware Acceleration.
+   Sinon, choisis l'option Live / Run without installation.
+7) Patiente : le démarrage peut prendre plusieurs minutes ou rester bloqué.
+
+Ce mode ne connecte pas le disque virtuel et n'enregistre pas tes modifications.
+Il est préférable de tester d'abord ici. QEMU utilise -accel tcg, sans Hyper-V.
+Ne choisis pas Installation dans le mode Live : aucun disque n'y est connecté.
+
+5. INSTALLATION SUR UN DISQUE VIRTUEL — ESSAI AVANCÉ
+----------------------------------------------------
+Ne procède que si tu acceptes que l'installation puisse échouer. Si un disque
+existe déjà, sauvegarde d'abord donnees-qemu\android.qcow2 ailleurs dans ton
+espace personnel : le formater ou y réinstaller Android peut effacer ses données.
+
+1) Ferme QEMU et relance Test-QEMU.bat. Sélectionne QEMU et l'ISO DANS le projet.
+2) Clique « 1. Créer le disque virtuel ». Le fichier extensible est créé dans
+   donnees-qemu\android.qcow2, d'une capacité de 16 Gio maximum. Il peut grossir
+   jusqu'à cette taille ; prévois assez d'espace libre. Si le disque existe,
+   le programme refuse de le recréer ou de l'écraser automatiquement.
+3) Coche « Installation depuis l'ISO sur le disque virtuel » et démarre QEMU.
+4) Dans le menu Android, choisis Installation. Si tu dois créer une partition,
+   vérifie que seul le disque virtuel de 17,1 Go environ est visible. Arrête si
+   tu vois autre chose ou si tu n'es pas sûr. Un formatage efface ses données.
+5) Dans les anciens installateurs BIOS, une partition primaire ext4 et GRUB
+   peuvent être nécessaires. Avec l'ancien ISO Bliss OS 12, choisir GRUB a
+   échoué dans notre essai ; le sauter a installé Android mais n'a pas rendu le
+   disque amorçable. Une autre image peut se comporter différemment. Ne promets
+   pas que l'installation d'un chargeur fonctionnera ; demande de l'aide si besoin.
+6) Après une installation réussie, ferme QEMU, choisis « Démarrer le disque
+   virtuel installé », puis clique sur « 2. Démarrer QEMU ». Garde le champ ISO
+   sélectionné même si ce mode ne connecte pas l'ISO à la machine invitée.
+
+Le disque invité est un fichier local, pas ton disque physique. QEMU n'attache
+aucun disque physique ou dossier partagé dans ces modes. Ne lance jamais
+l'installateur ISO directement sur le PC ni sur une clé USB.
+
+6. SI ÇA NE MARCHE PAS
+-----------------------
+- Fenêtre figée : laisse quelques minutes ; regarde si QEMU utilise du CPU dans
+  le Gestionnaire des tâches. Une activité CPU ne garantit pas que ça progresse.
+- « BIOS QEMU introuvable » : vérifie qemu\share\bios-256k.bin et garde toute
+  l'archive extraite. Certaines distributions utilisent qemu\share\qemu.
+- Écran « Booting from Hard Disk » bloqué : le chargeur de démarrage peut manquer
+  ou être incompatible. Ne reformate pas le disque virtuel sans sauvegarde.
+- GearLock « Read-only file system » : l'ancien ISO Bliss OS 12 peut échouer en
+  Live parce qu'il essaie d'écrire sur le média en lecture seule. Ne modifie pas
+  Windows pour contourner ce problème ; essaie une autre image en mode Live.
+- Pour demander de l'aide, ferme QEMU et ouvre .runtime\qemu-test.log. Envoie le
+  message d'erreur et les dernières lignes ; masque tes chemins personnels si tu
+  le souhaites. Le journal est remplacé à chaque lancement.
+- Ne désactive pas Hyper-V, Secure Boot, l'antivirus ou d'autres protections.
+
+7. SUPPRIMER LE PROJET
+----------------------
+Ferme les fenêtres QEMU et du panneau, puis supprime le dossier AP. Cela efface
+les ISO et toutes les données Android stockées dedans. Supprime aussi le ZIP
+téléchargé si tu le souhaites. Windows ou des outils tiers peuvent conserver des
+journaux ou historiques externes : le retour parfaitement à l'identique n'est
+pas garanti. Si tu as sauvegardé des données ailleurs, elles restent là-bas.
