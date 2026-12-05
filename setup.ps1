@@ -1,3 +1,5 @@
+param([switch]$X86)
+
 # Install only into the current directory; never request elevation or install a driver.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -125,17 +127,23 @@ try {
     Write-Host 'Veuillez lire et accepter individuellement les licences SDK demandees ci-dessous.'
     & $manager "--sdk_root=$sdk" --licenses
     Check-Exit 'Acceptation des licences'
-    Write-Host 'Telechargement de l emulation et de l image Android 10 (plusieurs Go possibles).'
-    & $manager "--sdk_root=$sdk" 'platform-tools' 'emulator' 'platforms;android-29' 'build-tools;29.0.3' 'system-images;android-29;google_apis;x86_64'
+    $image = 'system-images;android-29;google_apis;x86_64'
+    $avdName = 'PortableAndroid'
+    if ($X86) {
+        $image = 'system-images;android-29;google_apis;x86'
+        $avdName = 'PortableAndroid32'
+    }
+    Write-Host "Telechargement de l emulation et de l image Android 10 pour $avdName (plusieurs Go possibles)."
+    & $manager "--sdk_root=$sdk" 'platform-tools' 'emulator' 'platforms;android-29' 'build-tools;29.0.3' $image
     Check-Exit 'Installation SDK'
-    $avdIni = Join-Path $env:ANDROID_AVD_HOME 'PortableAndroid.ini'
+    $avdIni = Join-Path $env:ANDROID_AVD_HOME ($avdName + '.ini')
     if (-not (Test-Path $avdIni)) {
         $avdManager = Join-Path $sdk 'cmdline-tools\latest\bin\avdmanager.bat'
         Write-Host 'Creation de l appareil Android 10. Si une question sur un profil apparait, repondez no.'
-        & $avdManager create avd -n PortableAndroid -k 'system-images;android-29;google_apis;x86_64' --path (Join-Path $env:ANDROID_AVD_HOME 'PortableAndroid.avd')
+        & $avdManager create avd -n $avdName -k $image --path (Join-Path $env:ANDROID_AVD_HOME ($avdName + '.avd'))
         Check-Exit 'Creation AVD'
     } else { Write-Host 'AVD existant conserve, aucune donnee effacee.' }
-    Write-Host 'Preparation terminee. Lancez Lancer.bat.'
+    Write-Host "Preparation terminee. Lancez Lancer.bat et choisissez l AVD $avdName."
 } catch {
     Write-Host "ERREUR : $($_.Exception.Message)" -ForegroundColor Red
     exit 1

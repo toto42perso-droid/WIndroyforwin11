@@ -20,6 +20,14 @@ Les outils sont téléchargés auprès de Google et GitHub dans le dossier du pr
 
 **Limites :** le script et les archives Windows n'ont pas été testés dans cet environnement Linux. Le fonctionnement sous Windows, le mode logiciel et l'absence de demande d'élévation par les composants tiers ne sont pas garantis. Aucun outil n'est installé automatiquement sur votre PC depuis cette session. Après déplacement du projet, les fichiers de configuration de l'AVD peuvent conserver des chemins absolus : la portabilité après déplacement n'est pas encore garantie. Sauvegardez `.android/` avant toute recréation de l'AVD. Ne désactivez pas les protections Windows pour contourner ces difficultés.
 
+## Essai Android 10 x86 32 bits (facultatif)
+
+Si l'appareil 64 bits reste figé en mode logiciel, cet essai conserve ses données et crée un second AVD nommé `PortableAndroid32`. Il télécharge une image supplémentaire de plusieurs Go. L'image 32 bits ne peut pas exécuter les applications exclusivement 64 bits. Le fonctionnement sans hyperviseur reste expérimental, non pris en charge et non vérifié sous Windows ; ce n'est pas une correction garantie.
+
+1. Fermez l'émulateur et le panneau. Dans l'installation existante, double-cliquez sur `Preparer-32bits.bat` et acceptez les licences uniquement si vous êtes d'accord. Si le programme demande un profil matériel personnalisé, répondez `no`. Le script n'efface pas l'AVD existant.
+2. Lancez `Lancer.bat`, sélectionnez **PortableAndroid32** dans la liste AVD, choisissez le mode graphique et cliquez sur **Démarrer**. Attendez plusieurs minutes ; ce mode reste très lent. Le journal est dans `.runtime/emulator.log`.
+3. Pour revenir à l'appareil précédent, fermez le panneau puis choisissez **PortableAndroid** au lancement suivant. Les deux appareils ont des données séparées. Ne réinitialisez aucun AVD sans avoir sauvegardé ses données.
+
 ## Écran figé au démarrage
 
 Le mode CPU sans hyperviseur de Google n'est pas pris en charge. Le panneau tente désormais un seul cœur émulé et propose deux modes graphiques : logiciel (par défaut) et carte du PC. Le second utilise le GPU, **pas** l'accélération CPU par hyperviseur ; les deux gardent `-accel off`. Ce sont des pistes de diagnostic, pas des corrections garanties. Fermez l'émulateur avant de changer de mode. Si le problème persiste, partagez les dernières lignes de `.runtime/emulator.log`, en masquant vos chemins et adresses réseau si vous le souhaitez.

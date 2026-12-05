@@ -5,7 +5,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / 'Android-portable-Windows.zip'
 FILES = [
-    '.gitignore', 'README.md', 'Lancer.bat', 'Preparer.bat', 'setup.ps1',
+    '.gitignore', 'README.md', 'Lancer.bat', 'Preparer.bat', 'Preparer-32bits.bat', 'setup.ps1',
     'windroy_portable/app.py', 'windroy_portable/core.py',
     'tests/test_core.py', 'tools/creer_zip.py',
 ]

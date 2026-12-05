@@ -41,7 +41,7 @@ class App(tk.Tk):
         ttk.Button(row, text='Parcourir', command=self.choose_sdk).pack(side='left')
         row = ttk.Frame(main); row.pack(fill='x', pady=3)
         ttk.Label(row, text='AVD').pack(side='left')
-        ttk.Entry(row, textvariable=self.avd).pack(side='left', fill='x', expand=True, padx=5)
+        ttk.Combobox(row, textvariable=self.avd, values=['PortableAndroid', 'PortableAndroid32']).pack(side='left', fill='x', expand=True, padx=5)
         ttk.Button(row, text='Démarrer', command=self.start).pack(side='left')
         ttk.Button(row, text='Arrêter', command=self.stop).pack(side='left', padx=4)
         graphics = ttk.Frame(main); graphics.pack(fill='x', pady=3)
