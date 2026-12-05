@@ -1,0 +1,89 @@
+# Install only into the current directory; never request elevation or install a driver.
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+$sdk = Join-Path $root 'sdk'
+$staging = Join-Path $root '.setup'
+$env:ANDROID_HOME = $sdk
+$env:ANDROID_USER_HOME = Join-Path $root '.android'
+$env:ANDROID_AVD_HOME = Join-Path $env:ANDROID_USER_HOME 'avd'
+$env:JAVA_HOME = Join-Path $root 'jdk'
+$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+function Download-Checked([string]$url, [string]$target, [string]$hash) {
+    Write-Host "Telechargement : $url"
+    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $target
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $target).Hash -ne $hash) {
+        Remove-Item -LiteralPath $target -Force
+        throw 'La verification SHA-256 a echoue. Installation interrompue.'
+    }
+}
+function Check-Exit([string]$step) {
+    if ($LASTEXITCODE -ne 0) { throw "$step a echoue (code $LASTEXITCODE)." }
+}
+
+try {
+    if (-not [Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -notin @('AMD64', 'x86')) {
+        throw 'Windows x64 est requis ; ARM64 n est pas pris en charge par ce script.'
+    }
+    Write-Host 'Preparation locale Android 10. Aucun pilote ni droit administrateur ne sera demande.'
+    Write-Host 'Le telechargement des outils Android est soumis aux conditions Google :'
+    Write-Host 'https://developer.android.com/studio/terms'
+    $consent = Read-Host 'Acceptez-vous ces conditions pour telecharger les outils ? (o/n)'
+    if ($consent -notmatch '^[oOyY]$') { throw 'Conditions non acceptees : aucune installation effectuee.' }
+    New-Item -ItemType Directory -Force -Path $staging, $sdk, $env:ANDROID_AVD_HOME | Out-Null
+
+    if (-not (Test-Path (Join-Path $root 'python\python.exe'))) {
+        $archive = Join-Path $staging 'python.tar.gz'
+        Download-Checked 'https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz' $archive 'f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10'
+        if (Test-Path (Join-Path $root 'python')) { throw 'Dossier python incomplet deja present : renommez-le avant de recommencer.' }
+        & tar.exe -xzf $archive -C $root
+        Check-Exit 'Extraction Python'
+        if (-not (Test-Path (Join-Path $root 'python\python.exe'))) { throw 'Archive Python inattendue.' }
+    }
+    & (Join-Path $root 'python\python.exe') -c 'import tkinter; print("Python et Tkinter disponibles")'
+    Check-Exit 'Verification Python/Tkinter'
+
+    if (-not (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.exe'))) {
+        $archive = Join-Path $staging 'jdk.zip'
+        Download-Checked 'https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip' $archive 'bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2'
+        $unpack = Join-Path $staging 'jdk-extract'
+        if (Test-Path $unpack) { Remove-Item -Recurse -Force -LiteralPath $unpack }
+        if (Test-Path $env:JAVA_HOME) { throw 'Dossier jdk incomplet deja present : renommez-le avant de recommencer.' }
+        Expand-Archive -LiteralPath $archive -DestinationPath $unpack
+        $jdkDir = @(Get-ChildItem -LiteralPath $unpack -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'bin\java.exe') })
+        if ($jdkDir.Count -ne 1) { throw 'Archive JDK inattendue.' }
+        Move-Item -LiteralPath $jdkDir[0].FullName -Destination $env:JAVA_HOME
+    }
+
+    $manager = Join-Path $sdk 'cmdline-tools\latest\bin\sdkmanager.bat'
+    if (-not (Test-Path $manager)) {
+        $archive = Join-Path $staging 'cmdline-tools.zip'
+        Download-Checked 'https://dl.google.com/android/repository/commandlinetools-win-13114758_latest.zip' $archive '98b565cb657b012dae6794cefc0f66ae1efb4690c699b78a614b4a6a3505b003'
+        $unpack = Join-Path $staging 'tools-extract'
+        if (Test-Path $unpack) { Remove-Item -Recurse -Force -LiteralPath $unpack }
+        Expand-Archive -LiteralPath $archive -DestinationPath $unpack
+        $dest = Join-Path $sdk 'cmdline-tools\latest'
+        if (Test-Path $dest) { throw 'Dossier cmdline-tools/latest incomplet : renommez-le avant de recommencer.' }
+        New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
+        Move-Item -LiteralPath (Join-Path $unpack 'cmdline-tools') -Destination $dest
+    }
+    Write-Host 'Veuillez lire et accepter individuellement les licences SDK demandees ci-dessous.'
+    & $manager "--sdk_root=$sdk" --licenses
+    Check-Exit 'Acceptation des licences'
+    Write-Host 'Telechargement de l emulation et de l image Android 10 (plusieurs Go possibles).'
+    & $manager "--sdk_root=$sdk" 'platform-tools' 'emulator' 'platforms;android-29' 'build-tools;29.0.3' 'system-images;android-29;google_apis;x86_64'
+    Check-Exit 'Installation SDK'
+    $avdIni = Join-Path $env:ANDROID_AVD_HOME 'PortableAndroid.ini'
+    if (-not (Test-Path $avdIni)) {
+        $avdManager = Join-Path $sdk 'cmdline-tools\latest\bin\avdmanager.bat'
+        Write-Host 'Creation de l appareil Android 10. Si une question sur un profil apparait, repondez no.'
+        & $avdManager create avd -n PortableAndroid -k 'system-images;android-29;google_apis;x86_64' --path (Join-Path $env:ANDROID_AVD_HOME 'PortableAndroid.avd')
+        Check-Exit 'Creation AVD'
+    } else { Write-Host 'AVD existant conserve, aucune donnee effacee.' }
+    Write-Host 'Preparation terminee. Lancez Lancer.bat.'
+} catch {
+    Write-Host "ERREUR : $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+}

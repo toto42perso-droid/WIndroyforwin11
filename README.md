@@ -1,1 +1,31 @@
-# WIndroyforwin11
+# Android portable pour Windows 11 — prototype
+
+Ce dépôt contient un **prototype de lanceur et de panneau de contrôle**, pas Windroy : les recherches n'ont pas permis de trouver son code source officiel ([winstall](https://winstall.app/apps/andem81.Windroy), [TechSpot](https://www.techspot.com/downloads/6124-windroy.html)). Le moteur envisagé est l'Android Emulator de Google, pas un port natif comme Windroy. Il exécute un système Android invité en **émulation logicielle**, sans exiger Hyper-V ni un autre hyperviseur. Il reste une machine virtuelle émulée en logiciel. Google précise que ce mode est **non pris en charge et très lent** ([documentation](https://developer.android.com/studio/run/emulator-commandline.html)). Il peut ne pas fonctionner suivant les versions du moteur et de l'image ; les jeux et les applications ARM peuvent ne pas fonctionner ou être inutilisables.
+
+**Ce n'est pas encore un produit prêt à l'emploi :** le SDK, l'image Android, Java et Python ne sont pas fournis ; aucun Android n'a été démarré ou testé sous Windows ici. Le lanceur et son panneau sont du code source ; le SDK de Google contient ses propres composants et licences et n'est pas présenté comme entièrement open source. Il faut accepter ses licences et vérifier les droits de redistribution avant de créer une archive distribuable. Aucune modification de la sécurité Windows, aucun pilote et aucune élévation ne sont demandés par le lanceur.
+
+## Fonctionnalités du prototype
+
+- Lance un AVD sur le port fixe 5554 avec `-accel off` et `ANDROID_I_WANT_MY_TCG=yes` ; rendu graphique logiciel, pas de snapshot.
+- Panneau dans une fenêtre séparée : touches Android, installation d'APK, position GPS, valeurs simulées de quatre capteurs. Le menu s'ouvre au lancement du prototype et se ferme quand le processus Android se termine ; fermer le menu termine l'émulateur. Il ne s'ouvre pas automatiquement si l'émulateur est lancé autrement.
+- Les commandes ADB ciblent uniquement `emulator-5554`. Le port doit être libre. Les commandes échouent tant qu'Android/ADB n'est pas prêt ou si l'image ne prend pas en charge la fonction ; consulter le message affiché. Les capteurs sont des valeurs simulées, pas la lecture des capteurs physiques du PC. Le bouton Arrêter termine le processus : des données non enregistrées peuvent être perdues.
+
+## Préparation automatique sans administrateur (Windows 11 x64)
+
+1. Placez le projet dans un dossier inscriptible, par exemple dans votre profil utilisateur, et vérifiez que plusieurs Go sont disponibles. Une connexion Internet est nécessaire.
+2. Double-cliquez sur `Preparer.bat`. Le script demande votre accord pour les conditions des outils Google, télécharge et vérifie les archives Python, JDK et outils SDK, puis vous laisse lire et accepter chaque licence SDK. Répondez `no` si l'outil demande un profil matériel personnalisé. Il installe Android 10 (API 29), crée l'AVD `PortableAndroid` et n'installe aucun pilote d'hyperviseur.
+3. Lancez `Lancer.bat` puis cliquez sur **Démarrer**. Le premier démarrage peut être extrêmement long. Les ports 5554 et 5555 doivent être libres. La fenêtre de l'émulateur affiche ses propres erreurs de démarrage.
+
+Les outils sont téléchargés auprès de Google et GitHub dans le dossier du projet : Python (python-build-standalone), JDK Temurin, SDK Android, outils de compilation et image Google APIs x86_64. Ils ont leurs propres licences et ne sont pas tous open source ; leur utilisation et redistribution restent soumises à leurs conditions. Le script utilise des versions fixes pour les archives initiales, mais `sdkmanager` choisit les versions disponibles des autres paquets. L'image Google APIs n'assure pas la présence du Play Store. Les données et téléchargements locaux sont exclus de Git. Vous pouvez relancer la préparation après un échec ; les dossiers incomplets peuvent devoir être renommés manuellement, sans supprimer l'AVD.
+
+**Limites :** le script et les archives Windows n'ont pas été testés dans cet environnement Linux. Le fonctionnement sous Windows, le mode logiciel et l'absence de demande d'élévation par les composants tiers ne sont pas garantis. Aucun outil n'est installé automatiquement sur votre PC depuis cette session. Après déplacement du projet, les fichiers de configuration de l'AVD peuvent conserver des chemins absolus : la portabilité après déplacement n'est pas encore garantie. Sauvegardez `.android/` avant toute recréation de l'AVD. Ne désactivez pas les protections Windows pour contourner ces difficultés.
+
+## Développement et tests
+
+`python -m unittest discover -s tests -v` teste les commandes et validations sans SDK ni émulateur. Ces tests ne remplacent pas un essai réel sous Windows. Les outils et images ne sont pas installés automatiquement dans ce dépôt ni sur le PC de l'utilisateur.
+
+Documentation des commandes GPS et capteurs : [console Android Emulator](https://developer.android.com/studio/run/emulator-console).
+
+## Archive de téléchargement
+
+Le fichier `Android-portable-Windows.zip` contient le lanceur et les scripts, **sans** le SDK, l'image Android ni les données utilisateur. Après une modification du code, régénérez-le avec `python tools/creer_zip.py` avant de publier. Décompressez l'archive dans un dossier inscriptible puis exécutez `Preparer.bat`.

@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+sdk/
+python/
+.android/
+jdk/
+.setup/
