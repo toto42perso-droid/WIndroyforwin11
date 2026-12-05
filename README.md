@@ -6,7 +6,7 @@ Ce dépôt contient un **prototype de lanceur et de panneau de contrôle**, pas 
 
 ## Fonctionnalités du prototype
 
-- Lance un AVD sur le port fixe 5554 avec `-accel off` et `ANDROID_I_WANT_MY_TCG=yes` ; rendu graphique logiciel, pas de snapshot.
+- Lance un AVD sur le port fixe 5554 avec `-accel off` et `ANDROID_I_WANT_MY_TCG=yes` ; un cœur CPU, rendu graphique logiciel par défaut, pas de snapshot. Un choix expérimental permet d’utiliser la carte graphique du PC sans activer d’hyperviseur.
 - Panneau dans une fenêtre séparée : touches Android, installation d'APK, position GPS, valeurs simulées de quatre capteurs. Le menu s'ouvre au lancement du prototype et se ferme quand le processus Android se termine ; fermer le menu termine l'émulateur. Il ne s'ouvre pas automatiquement si l'émulateur est lancé autrement.
 - Les commandes ADB ciblent uniquement `emulator-5554`. Le port doit être libre. Les commandes échouent tant qu'Android/ADB n'est pas prêt ou si l'image ne prend pas en charge la fonction ; consulter le message affiché. Les capteurs sont des valeurs simulées, pas la lecture des capteurs physiques du PC. Le bouton Arrêter termine le processus : des données non enregistrées peuvent être perdues.
 
@@ -19,6 +19,10 @@ Ce dépôt contient un **prototype de lanceur et de panneau de contrôle**, pas 
 Les outils sont téléchargés auprès de Google et GitHub dans le dossier du projet : Python (python-build-standalone), JDK Temurin, SDK Android, outils de compilation et image Google APIs x86_64. Ils ont leurs propres licences et ne sont pas tous open source ; leur utilisation et redistribution restent soumises à leurs conditions. Le script utilise des versions fixes pour les archives initiales, mais `sdkmanager` choisit les versions disponibles des autres paquets. L'image Google APIs n'assure pas la présence du Play Store. Les données et téléchargements locaux sont exclus de Git. Vous pouvez relancer la préparation après un échec ; les dossiers incomplets peuvent devoir être renommés manuellement, sans supprimer l'AVD.
 
 **Limites :** le script et les archives Windows n'ont pas été testés dans cet environnement Linux. Le fonctionnement sous Windows, le mode logiciel et l'absence de demande d'élévation par les composants tiers ne sont pas garantis. Aucun outil n'est installé automatiquement sur votre PC depuis cette session. Après déplacement du projet, les fichiers de configuration de l'AVD peuvent conserver des chemins absolus : la portabilité après déplacement n'est pas encore garantie. Sauvegardez `.android/` avant toute recréation de l'AVD. Ne désactivez pas les protections Windows pour contourner ces difficultés.
+
+## Écran figé au démarrage
+
+Le mode CPU sans hyperviseur de Google n'est pas pris en charge. Le panneau tente désormais un seul cœur émulé et propose deux modes graphiques : logiciel (par défaut) et carte du PC. Le second utilise le GPU, **pas** l'accélération CPU par hyperviseur ; les deux gardent `-accel off`. Ce sont des pistes de diagnostic, pas des corrections garanties. Fermez l'émulateur avant de changer de mode. Si le problème persiste, partagez les dernières lignes de `.runtime/emulator.log`, en masquant vos chemins et adresses réseau si vous le souhaitez.
 
 ## ADB « device offline »
 

@@ -11,6 +11,11 @@ class CoreTest(unittest.TestCase):
     def test_software_only(self):
         cmd = core.emulator_command('emulator', 'PortableAndroid', 5554)
         self.assertEqual(cmd[cmd.index('-accel') + 1], 'off')
+        self.assertEqual(cmd[cmd.index('-cores') + 1], '1')
+        host_cmd = core.emulator_command('emulator', 'avd', 5554, 'host')
+        self.assertEqual(host_cmd[host_cmd.index('-gpu') + 1], 'host')
+        self.assertEqual(host_cmd[host_cmd.index('-accel') + 1], 'off')
+        with self.assertRaises(ValueError): core.emulator_command('emulator', 'avd', 5554, 'bad')
         self.assertIn('-show-kernel', cmd)
         self.assertIn('-verbose', cmd)
         with tempfile.TemporaryDirectory() as root:

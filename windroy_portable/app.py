@@ -28,6 +28,7 @@ class App(tk.Tk):
         self.ready = False
         self.sdk = tk.StringVar(value=str(ROOT / 'sdk'))
         self.avd = tk.StringVar(value='PortableAndroid')
+        self.gpu = tk.StringVar(value='software')
         self.status = tk.StringVar(value='À l’arrêt. Préparez un SDK et un AVD avant le lancement.')
         self.protocol('WM_DELETE_WINDOW', self.close)
         main = ttk.Frame(self, padding=12)
@@ -43,6 +44,10 @@ class App(tk.Tk):
         ttk.Entry(row, textvariable=self.avd).pack(side='left', fill='x', expand=True, padx=5)
         ttk.Button(row, text='Démarrer', command=self.start).pack(side='left')
         ttk.Button(row, text='Arrêter', command=self.stop).pack(side='left', padx=4)
+        graphics = ttk.Frame(main); graphics.pack(fill='x', pady=3)
+        ttk.Label(graphics, text='Graphismes :').pack(side='left')
+        ttk.Radiobutton(graphics, text='Logiciels', variable=self.gpu, value='software').pack(side='left', padx=5)
+        ttk.Radiobutton(graphics, text='Carte du PC (essai)', variable=self.gpu, value='host').pack(side='left', padx=5)
         ttk.Label(main, textvariable=self.status, wraplength=560).pack(anchor='w', pady=8)
         actions = ttk.LabelFrame(main, text='Actions', padding=8); actions.pack(fill='x', pady=4)
         for label, key in [('Accueil', 'KEYCODE_HOME'), ('Retour', 'KEYCODE_BACK'), ('Applications', 'KEYCODE_APP_SWITCH'), ('Marche / veille', 'KEYCODE_POWER'), ('Volume +', 'KEYCODE_VOLUME_UP'), ('Volume −', 'KEYCODE_VOLUME_DOWN')]:
@@ -73,7 +78,7 @@ class App(tk.Tk):
             messagebox.showerror('SDK absent', 'Emulator ou platform-tools/adb introuvable dans le SDK.'); return
         self.closing = False
         try:
-            command = emulator_command(emulator, self.avd.get().strip(), self.port)
+            command = emulator_command(emulator, self.avd.get().strip(), self.port, self.gpu.get())
             # The emulator reserves both the console and ADB ports. Never intentionally attach to another instance.
             for port in (self.port, self.port + 1):
                 with socket.socket() as s:

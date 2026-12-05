@@ -50,12 +50,14 @@ def adb_server(adb, action, env):
         raise RuntimeError((result.stderr or result.stdout or 'Erreur serveur ADB').strip())
 
 
-def emulator_command(exe, avd, port):
+def emulator_command(exe, avd, port, gpu="software"):
+    if gpu not in ("software", "host"):
+        raise ValueError("Mode graphique invalide")
     if not avd or any(c in avd for c in '\r\n'):
         raise ValueError('Nom AVD invalide')
     if port < 5554 or port > 5584 or port % 2:
         raise ValueError('Le port doit être pair entre 5554 et 5584')
-    return [str(exe), '-avd', avd, '-port', str(port), '-accel', 'off', '-gpu', 'software', '-no-snapshot', '-verbose', '-show-kernel']
+    return [str(exe), '-avd', avd, '-port', str(port), '-accel', 'off', '-gpu', gpu, '-cores', '1', '-no-snapshot', '-verbose', '-show-kernel']
 
 
 def number(value, low, high):
