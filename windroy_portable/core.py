@@ -11,12 +11,43 @@ def sdk_executables(sdk, windows=os.name == 'nt'):
     return root / 'emulator' / ('emulator' + suffix), root / 'platform-tools' / ('adb' + suffix)
 
 
-def emulator_environment(home):
+def emulator_environment(home, sdk=None, adb_server_port=None):
+    """Redirect supported per-user state into the project for child processes only."""
+    root = Path(home).resolve()
+    profile = root / '.runtime' / 'profile'
+    appdata = profile / 'AppData' / 'Roaming'
+    localappdata = profile / 'AppData' / 'Local'
+    temp = root / '.runtime' / 'temp'
+    android = root / '.android'
+    for directory in (profile, appdata, localappdata, temp, android / 'avd'):
+        directory.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
-    env['ANDROID_I_WANT_MY_TCG'] = 'yes'
-    env['ANDROID_USER_HOME'] = str(Path(home) / '.android')
-    env['ANDROID_AVD_HOME'] = str(Path(home) / '.android' / 'avd')
+    env.update({
+        'ANDROID_I_WANT_MY_TCG': 'yes',
+        'ANDROID_USER_HOME': str(android),
+        'ANDROID_AVD_HOME': str(android / 'avd'),
+        'HOME': str(profile),
+        'USERPROFILE': str(profile),
+        'APPDATA': str(appdata),
+        'LOCALAPPDATA': str(localappdata),
+        'TEMP': str(temp),
+        'TMP': str(temp),
+    })
+    if sdk is not None:
+        env['ANDROID_HOME'] = env['ANDROID_SDK_ROOT'] = str(Path(sdk).resolve())
+    if adb_server_port is not None:
+        env['ANDROID_ADB_SERVER_PORT'] = env['ADB_SERVER_PORT'] = str(adb_server_port)
     return env
+
+
+def adb_server(adb, action, env):
+    if action not in ('start-server', 'kill-server'):
+        raise ValueError('Action serveur ADB invalide')
+    result = subprocess.run([str(adb), action], env=env, capture_output=True,
+                            text=True, timeout=15,
+                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    if result.returncode:
+        raise RuntimeError((result.stderr or result.stdout or 'Erreur serveur ADB').strip())
 
 
 def emulator_command(exe, avd, port):

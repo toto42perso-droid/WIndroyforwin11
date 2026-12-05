@@ -7,7 +7,7 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from core import emulator_command, emulator_environment, gps_command, run_adb, sdk_executables, sensor_command
+from core import adb_server, emulator_command, emulator_environment, gps_command, run_adb, sdk_executables, sensor_command
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -19,7 +19,10 @@ class App(tk.Tk):
         self.geometry('600x650')
         self.process = None
         self.port = 5554
-        self.env = emulator_environment(ROOT)
+        self.env = None
+        self.adb_started = False
+        self.adb_lock = threading.Lock()
+        self.closing = False
         self.sdk = tk.StringVar(value=str(ROOT / 'sdk'))
         self.avd = tk.StringVar(value='PortableAndroid')
         self.status = tk.StringVar(value='À l’arrêt. Préparez un SDK et un AVD avant le lancement.')
@@ -65,14 +68,23 @@ class App(tk.Tk):
         emulator, self.adb = sdk_executables(self.sdk.get())
         if not emulator.is_file() or not self.adb.is_file():
             messagebox.showerror('SDK absent', 'Emulator ou platform-tools/adb introuvable dans le SDK.'); return
+        self.closing = False
         try:
             command = emulator_command(emulator, self.avd.get().strip(), self.port)
             # The emulator reserves both the console and ADB ports. Never intentionally attach to another instance.
             for port in (self.port, self.port + 1):
                 with socket.socket() as s:
                     s.bind(('127.0.0.1', port))
+            # Use a separate ADB server, never stop the user's standard ADB server.
+            with socket.socket() as s:
+                s.bind(('127.0.0.1', 0))
+                adb_port = s.getsockname()[1]
+            self.env = emulator_environment(ROOT, self.sdk.get(), adb_port)
+            adb_server(self.adb, 'start-server', self.env)
+            self.adb_started = True
             self.process = subprocess.Popen(command, env=self.env, cwd=ROOT)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            self.cleanup_adb()
             messagebox.showerror('Démarrage impossible', str(exc)); return
         self.status.set('Démarrage en cours ; attendez le chargement complet d’Android.')
         self.after(1000, self.watch)
@@ -82,6 +94,7 @@ class App(tk.Tk):
         code = self.process.poll()
         if code is not None:
             self.process = None
+            self.cleanup_adb()
             messagebox.showinfo('Émulateur fermé', f'Le processus Android est terminé (code {code}).')
             self.destroy()
         else:
@@ -91,11 +104,14 @@ class App(tk.Tk):
         if not self.process or self.process.poll() is not None:
             messagebox.showerror('Arrêté', 'Démarrez d’abord l’émulateur.'); return
         def work():
-            try:
-                result = run_adb(self.adb, self.port, args, self.env)
-                text = result or 'Commande envoyée.'
-            except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
-                text = 'Erreur : ' + str(exc)
+            with self.adb_lock:
+                if self.closing:
+                    return
+                try:
+                    result = run_adb(self.adb, self.port, args, self.env)
+                    text = result or 'Commande envoyée.'
+                except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                    text = 'Erreur : ' + str(exc)
             try: self.after(0, lambda: self.status.set(text))
             except RuntimeError: pass
         threading.Thread(target=work, daemon=True).start()
@@ -118,12 +134,25 @@ class App(tk.Tk):
             self.process.terminate()
             self.status.set('Arrêt de l’émulateur…')
 
+    def cleanup_adb(self):
+        self.closing = True
+        with self.adb_lock:
+            if self.adb_started:
+                try:
+                    adb_server(self.adb, 'kill-server', self.env)
+                except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                    messagebox.showwarning('Serveur ADB', 'Arrêt du serveur ADB local impossible : ' + str(exc))
+                self.adb_started = False
+
     def close(self):
+        self.closing = True
         if self.process and self.process.poll() is None:
             self.stop()
             try: self.process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 self.process.kill()
+                self.process.wait(timeout=5)
+        self.cleanup_adb()
         self.destroy()
 
 

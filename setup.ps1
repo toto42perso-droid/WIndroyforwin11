@@ -32,7 +32,17 @@ try {
     Write-Host 'https://developer.android.com/studio/terms'
     $consent = Read-Host 'Acceptez-vous ces conditions pour telecharger les outils ? (o/n)'
     if ($consent -notmatch '^[oOyY]$') { throw 'Conditions non acceptees : aucune installation effectuee.' }
-    New-Item -ItemType Directory -Force -Path $staging, $sdk, $env:ANDROID_AVD_HOME | Out-Null
+    $profile = Join-Path $root '.runtime\profile'
+    $env:USERPROFILE = $profile
+    $env:HOME = $profile
+    $env:APPDATA = Join-Path $profile 'AppData\Roaming'
+    $env:LOCALAPPDATA = Join-Path $profile 'AppData\Local'
+    $env:TEMP = Join-Path $root '.runtime\temp'
+    $env:TMP = $env:TEMP
+    $env:ANDROID_SDK_ROOT = $sdk
+    # Java normally reads user.home independently of USERPROFILE.
+    $env:JAVA_TOOL_OPTIONS = '-Duser.home="' + $profile + '"'
+    New-Item -ItemType Directory -Force -Path $staging, $sdk, $env:ANDROID_AVD_HOME, $env:APPDATA, $env:LOCALAPPDATA, $env:TEMP | Out-Null
 
     if (-not (Test-Path (Join-Path $root 'python\python.exe'))) {
         $archive = Join-Path $staging 'python.tar.gz'

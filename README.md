@@ -20,6 +20,14 @@ Les outils sont téléchargés auprès de Google et GitHub dans le dossier du pr
 
 **Limites :** le script et les archives Windows n'ont pas été testés dans cet environnement Linux. Le fonctionnement sous Windows, le mode logiciel et l'absence de demande d'élévation par les composants tiers ne sont pas garantis. Aucun outil n'est installé automatiquement sur votre PC depuis cette session. Après déplacement du projet, les fichiers de configuration de l'AVD peuvent conserver des chemins absolus : la portabilité après déplacement n'est pas encore garantie. Sauvegardez `.android/` avant toute recréation de l'AVD. Ne désactivez pas les protections Windows pour contourner ces difficultés.
 
+## Supprimer le projet
+
+La préparation place le SDK, Java, Python et les téléchargements dans ce dossier. Les données Android, le profil utilisé par les processus enfants, leurs caches et fichiers temporaires sont dirigés vers `.android/` et `.runtime/` dans ce même dossier. Le panneau démarre un serveur ADB distinct sur un port local et essaie de l'arrêter à la fermeture, sans arrêter le serveur ADB habituel. Ces réglages d'environnement sont limités aux processus du projet : ils ne modifient pas les variables système.
+
+Pour supprimer le projet, fermez d'abord Android et son panneau, puis supprimez le dossier décompressé. Cela supprime aussi toutes les applications et données Android qu'il contient. Supprimez séparément le ZIP téléchargé si vous ne le souhaitez plus. Utilisez le SDK du dossier (chemin proposé par défaut) : si vous choisissez un SDK externe, il restera à son emplacement d'origine.
+
+**Limite importante :** nous cherchons à garder les fichiers du projet dans son dossier, mais ce prototype et les outils tiers n'ont pas été validés sous Windows. Nous ne pouvons pas garantir qu'ils ne créent aucune trace ailleurs (par exemple journaux ou historiques Windows), ni que Windows redevienne exactement comme avant. Un arrêt brutal peut laisser un processus en cours ; fermez-le avant de supprimer le dossier. Une ancienne version utilisée avant cette isolation peut déjà avoir créé des fichiers dans le profil utilisateur.
+
 ## Développement et tests
 
 `python -m unittest discover -s tests -v` teste les commandes et validations sans SDK ni émulateur. Ces tests ne remplacent pas un essai réel sous Windows. Les outils et images ne sont pas installés automatiquement dans ce dépôt ni sur le PC de l'utilisateur.
