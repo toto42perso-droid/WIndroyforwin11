@@ -4,7 +4,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'windroy_portable'))
-from core import qemu_command
+from core import qemu_command, create_qemu_disk
+from unittest.mock import patch
 
 class QemuProbeTest(unittest.TestCase):
     def test_isolated_tcg_live_cd(self):
@@ -28,5 +29,36 @@ class QemuProbeTest(unittest.TestCase):
             (root / 'share' / 'qemu' / 'bios-256k.bin').touch()
             command = qemu_command(exe, iso)
             self.assertEqual(command[command.index('-L') + 1], str(root / 'share' / 'qemu'))
+
+    def test_install_and_disk_modes_are_local_and_explicit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'share').mkdir()
+            (root / 'share' / 'bios-256k.bin').touch()
+            exe, iso, disk = root / 'qemu.exe', root / 'test.iso', root / 'a,b.qcow2'
+            for path in (exe, iso, disk): path.touch()
+            command = qemu_command(exe, iso, disk, 'install')
+            self.assertIn('a,,b.qcow2,format=qcow2,if=ide', command[command.index('-drive') + 1])
+            self.assertEqual(command[command.index('-boot') + 1], 'd')
+            self.assertEqual(command[command.index('-nic') + 1], 'none')
+            command = qemu_command(exe, iso, disk, 'disk')
+            self.assertEqual(command[command.index('-boot') + 1], 'c')
+            self.assertNotIn('-cdrom', command)
+            with self.assertRaises(ValueError): qemu_command(exe, iso, root / 'missing.qcow2', 'install')
+
+    @patch('core.subprocess.run')
+    def test_disk_create_never_overwrites(self, run):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            exe, disk = root / 'qemu-img.exe', root / 'disk.qcow2'
+            exe.touch()
+            run.return_value.returncode = 0
+            create_qemu_disk(exe, disk, {})
+            self.assertTrue(disk.exists())
+            self.assertEqual(run.call_args.args[0][1:4], ['create', '-f', 'qcow2'])
+            disk.write_bytes(b'existing data')
+            with self.assertRaises(FileExistsError): create_qemu_disk(exe, disk, {})
+            self.assertEqual(disk.read_bytes(), b'existing data')
+            self.assertEqual(run.call_count, 1)
 
 if __name__ == '__main__': unittest.main()

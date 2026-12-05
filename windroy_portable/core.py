@@ -102,7 +102,7 @@ def describe_exit(code):
     return f'Code {code} (0x{unsigned:08X}).'
 
 
-def qemu_command(executable, iso):
+def qemu_command(executable, iso, disk=None, boot='live'):
     executable = Path(executable).resolve()
     iso = Path(iso).resolve()
     if not executable.is_file() or not iso.is_file():
@@ -114,8 +114,40 @@ def qemu_command(executable, iso):
     firmware = next((path for path in candidates if (path / 'bios-256k.bin').is_file()), None)
     if firmware is None:
         raise ValueError('BIOS QEMU introuvable : recherchez bios-256k.bin dans share ou share/qemu à côté de l’exécutable et décompressez toute son archive.')
-    # No hard disks, host folders, networking, hypervisor or raw devices are passed.
-    return [str(executable), '-L', str(firmware), '-machine', 'pc,accel=tcg',
-            '-cpu', 'max', '-m', '2048', '-smp', '2', '-cdrom', str(iso),
-            '-boot', 'd', '-nic', 'none', '-display', 'sdl', '-no-reboot']
+    if boot not in ('live', 'install', 'disk'):
+        raise ValueError('Mode de démarrage invalide.')
+    command = [str(executable), '-L', str(firmware), '-machine', 'pc,accel=tcg',
+               '-cpu', 'max', '-m', '2048', '-smp', '2']
+    if boot != 'live':
+        if disk is None or not Path(disk).is_file() or Path(disk).suffix.lower() != '.qcow2':
+            raise ValueError('Le disque virtuel qcow2 est absent.')
+        # QEMU -drive uses commas as separators; escape commas in the filename.
+        disk_path = str(Path(disk).resolve()).replace(',', ',,')
+        command += ['-drive', 'file=' + disk_path + ',format=qcow2,if=ide']
+    if boot != 'disk':
+        command += ['-cdrom', str(iso), '-boot', 'd']
+    else:
+        command += ['-boot', 'c']
+    return command + ['-nic', 'none', '-display', 'sdl', '-no-reboot']
+
+
+def create_qemu_disk(qemu_img, destination, env):
+    """Create a single new disk; never overwrite an existing path."""
+    qemu_img = Path(qemu_img)
+    destination = Path(destination)
+    if not qemu_img.is_file():
+        raise ValueError('qemu-img.exe est introuvable à côté de QEMU.')
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    # Exclusive creation guarantees no previously existing disk is erased.
+    with destination.open('xb'):
+        pass
+    try:
+        result = subprocess.run([str(qemu_img), 'create', '-f', 'qcow2', str(destination), '16G'],
+                                env=env, capture_output=True, text=True, timeout=60,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        if result.returncode:
+            raise RuntimeError((result.stderr or result.stdout or 'qemu-img a échoué').strip())
+    except (OSError, subprocess.TimeoutExpired, RuntimeError) as exc:
+        # Leave the new file in place for inspection; never remove a pre-existing disk.
+        raise RuntimeError('Création incomplète. Le fichier créé est conservé : ' + str(destination) + ' — ' + str(exc)) from exc
 

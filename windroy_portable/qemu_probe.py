@@ -1,10 +1,10 @@
-"""Experimental, isolated live-CD boot probe; no guest disk or networking."""
+"""Experimental QEMU launcher: local virtual disk, no networking or hypervisor."""
 from pathlib import Path
 import subprocess
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from core import emulator_environment, qemu_command
+from core import create_qemu_disk, emulator_environment, qemu_command
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -14,34 +14,65 @@ ROOT = Path(__file__).resolve().parent.parent
 class Probe(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title('Essai QEMU — Android en mode live')
-        self.geometry('670x290')
+        self.title('Essai QEMU — Android portable')
+        self.geometry('730x450')
         self.proc = None
         self.log = None
         self.protocol('WM_DELETE_WINDOW', self.close)
         self.qemu = tk.StringVar(value=str(ROOT / 'qemu' / 'qemu-system-x86_64.exe'))
         self.iso = tk.StringVar()
+        self.boot = tk.StringVar(value='live')
+        self.disk = ROOT / 'donnees-qemu' / 'android.qcow2'
         self.status = tk.StringVar(value='Choisissez QEMU et une image Android ISO pour PC.')
         outer = ttk.Frame(self, padding=12); outer.pack(fill='both', expand=True)
-        ttk.Label(outer, text='Essai expérimental : sans hyperviseur, sans disque ni réseau.', wraplength=640).pack(anchor='w')
+        ttk.Label(outer, text='Essai expérimental : sans hyperviseur ni réseau. Le disque virtuel est un fichier du projet.', wraplength=690).pack(anchor='w')
         for label, variable, types in [('QEMU', self.qemu, [('Exécutable QEMU', '*.exe')]), ('Image Android', self.iso, [('Image ISO', '*.iso')])]:
             row = ttk.Frame(outer); row.pack(fill='x', pady=6)
             ttk.Label(row, text=label, width=14).pack(side='left')
             ttk.Entry(row, textvariable=variable).pack(side='left', fill='x', expand=True)
             ttk.Button(row, text='Parcourir…', command=lambda v=variable, t=types: self.select(v, t)).pack(side='left', padx=4)
-        ttk.Label(outer, text='Dans le menu de l’ISO, choisissez Live CD / Run without installation. Les données ne sont pas conservées.', wraplength=640).pack(anchor='w', pady=8)
-        ttk.Button(outer, text='Démarrer l’essai', command=self.start).pack(anchor='w')
+        ttk.Label(outer, text='Disque : donnees-qemu/android.qcow2 (16 Go maximum, fichier évolutif)', wraplength=690).pack(anchor='w', pady=4)
+        ttk.Button(outer, text='1. Créer le disque virtuel', command=self.make_disk).pack(anchor='w')
+        for label, value in [('Live : pas de disque', 'live'), ('Installation depuis l’ISO sur le disque virtuel', 'install'), ('Démarrer le disque virtuel installé', 'disk')]:
+            ttk.Radiobutton(outer, text=label, variable=self.boot, value=value).pack(anchor='w')
+        ttk.Button(outer, text='2. Démarrer QEMU', command=self.start).pack(anchor='w', pady=3)
         ttk.Label(outer, textvariable=self.status, wraplength=640).pack(anchor='w', pady=8)
 
     def select(self, variable, types):
         path = filedialog.askopenfilename(filetypes=types)
         if path: variable.set(path)
 
+    def make_disk(self):
+        if self.proc and self.proc.poll() is None:
+            messagebox.showerror('QEMU en cours', 'Fermez QEMU avant de créer un disque.'); return
+        if self.disk.exists():
+            messagebox.showinfo('Disque déjà présent', 'Le disque existe déjà et ne sera pas écrasé.'); return
+        if not messagebox.askyesno('Créer le disque', 'Créer un disque virtuel évolutif de 16 Go maximum dans le dossier du projet ? Aucun disque physique ne sera attaché.'):
+            return
+        try:
+            # Resolve the destination to refuse a data-directory symlink outside the project.
+            if not self.disk.resolve().is_relative_to(ROOT.resolve()):
+                raise ValueError('Le dossier du disque doit être dans le dossier du projet.')
+            exe = Path(self.qemu.get()).resolve()
+            if not exe.is_relative_to(ROOT.resolve()):
+                raise ValueError('Placez QEMU dans le dossier du projet.')
+            create_qemu_disk(exe.parent / 'qemu-img.exe', self.disk, emulator_environment(ROOT))
+        except (OSError, ValueError, RuntimeError) as exc:
+            messagebox.showerror('Création impossible', str(exc)); return
+        self.boot.set('install')
+        self.status.set('Disque créé. Sélectionnez Installation, puis démarrez QEMU.')
+
     def start(self):
         if self.proc and self.proc.poll() is None:
             messagebox.showinfo('En cours', 'Fermez la fenêtre QEMU avant de relancer.'); return
         try:
-            cmd = qemu_command(self.qemu.get(), self.iso.get())
+            exe = Path(self.qemu.get()).resolve()
+            iso = Path(self.iso.get()).resolve()
+            if not exe.is_relative_to(ROOT.resolve()) or not iso.is_relative_to(ROOT.resolve()):
+                raise ValueError('Placez QEMU et l’ISO dans le dossier du projet.')
+            if not self.disk.resolve().is_relative_to(ROOT.resolve()):
+                raise ValueError('Le disque doit rester dans le dossier du projet.')
+            cmd = qemu_command(exe, iso, self.disk, self.boot.get())
             env = emulator_environment(ROOT)
             log_path = ROOT / '.runtime' / 'qemu-test.log'
             self.log = log_path.open('wb')
