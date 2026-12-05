@@ -84,3 +84,10 @@ def run_adb(adb, port, args, env, timeout=15):
     if result.returncode or 'KO:' in result.stdout or 'error:' in result.stdout.lower():
         raise RuntimeError((result.stderr or result.stdout or 'Échec ADB').strip())
     return result.stdout.strip()
+
+
+def android_ready(adb, port, env):
+    """Return True only after the guest reports its boot complete."""
+    if run_adb(adb, port, ['get-state'], env, timeout=5) != 'device':
+        return False
+    return run_adb(adb, port, ['shell', 'getprop', 'sys.boot_completed'], env, timeout=5) == '1'

@@ -20,6 +20,10 @@ Les outils sont téléchargés auprès de Google et GitHub dans le dossier du pr
 
 **Limites :** le script et les archives Windows n'ont pas été testés dans cet environnement Linux. Le fonctionnement sous Windows, le mode logiciel et l'absence de demande d'élévation par les composants tiers ne sont pas garantis. Aucun outil n'est installé automatiquement sur votre PC depuis cette session. Après déplacement du projet, les fichiers de configuration de l'AVD peuvent conserver des chemins absolus : la portabilité après déplacement n'est pas encore garantie. Sauvegardez `.android/` avant toute recréation de l'AVD. Ne désactivez pas les protections Windows pour contourner ces difficultés.
 
+## ADB « device offline »
+
+Au démarrage, ADB peut être hors ligne tant que l'émulateur n'a pas fini de démarrer. Le panneau attend désormais le signal `sys.boot_completed` avant d'autoriser les commandes. En mode logiciel, l'attente peut être très longue. Si l'état ne change pas, fermez le panneau et l'émulateur, fermez Android Studio et ses émulateurs, puis relancez : un autre serveur ADB peut entrer en concurrence. Ne désactivez pas Hyper-V ou les protections Windows. Si le problème persiste, communiquez le temps d'attente, ce qui apparaît dans la fenêtre Android et les messages de la console du lanceur ; ces informations peuvent contenir des chemins personnels.
+
 ## Supprimer le projet
 
 La préparation place le SDK, Java, Python et les téléchargements dans ce dossier. Les données Android, le profil utilisé par les processus enfants, leurs caches et fichiers temporaires sont dirigés vers `.android/` et `.runtime/` dans ce même dossier. Le panneau démarre un serveur ADB distinct sur un port local et essaie de l'arrêter à la fermeture, sans arrêter le serveur ADB habituel. Ces réglages d'environnement sont limités aux processus du projet : ils ne modifient pas les variables système.

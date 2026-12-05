@@ -7,7 +7,7 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from core import adb_server, emulator_command, emulator_environment, gps_command, run_adb, sdk_executables, sensor_command
+from core import adb_server, android_ready, emulator_command, emulator_environment, gps_command, run_adb, sdk_executables, sensor_command
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -23,6 +23,7 @@ class App(tk.Tk):
         self.adb_started = False
         self.adb_lock = threading.Lock()
         self.closing = False
+        self.ready = False
         self.sdk = tk.StringVar(value=str(ROOT / 'sdk'))
         self.avd = tk.StringVar(value='PortableAndroid')
         self.status = tk.StringVar(value='À l’arrêt. Préparez un SDK et un AVD avant le lancement.')
@@ -86,8 +87,10 @@ class App(tk.Tk):
         except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
             self.cleanup_adb()
             messagebox.showerror('Démarrage impossible', str(exc)); return
-        self.status.set('Démarrage en cours ; attendez le chargement complet d’Android.')
+        self.ready = False
+        self.status.set('Android démarre : ADB peut être hors ligne pendant plusieurs minutes.')
         self.after(1000, self.watch)
+        self.after(3000, self.check_ready)
 
     def watch(self):
         if not self.process: return
@@ -100,9 +103,37 @@ class App(tk.Tk):
         else:
             self.after(1000, self.watch)
 
+    def check_ready(self):
+        if self.closing or not self.process or self.process.poll() is not None:
+            return
+        def work():
+            with self.adb_lock:
+                if self.closing:
+                    return
+                try:
+                    ready = android_ready(self.adb, self.port, self.env)
+                except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                    ready = False
+            def update():
+                if self.closing or not self.process or self.process.poll() is not None:
+                    return
+                if ready:
+                    self.ready = True
+                    self.status.set('Android est prêt. Les commandes sont disponibles.')
+                else:
+                    self.status.set('Android démarre ou ADB est hors ligne. Attendez ; en cas de blocage, fermez Android Studio et réessayez.')
+                    self.after(5000, self.check_ready)
+            try:
+                self.after(0, update)
+            except RuntimeError:
+                pass
+        threading.Thread(target=work, daemon=True).start()
+
     def send(self, args):
         if not self.process or self.process.poll() is not None:
             messagebox.showerror('Arrêté', 'Démarrez d’abord l’émulateur.'); return
+        if not self.ready:
+            messagebox.showinfo('Android pas encore prêt', 'Attendez que le panneau indique « Android est prêt ». En émulation logicielle, le démarrage peut prendre plusieurs minutes.'); return
         def work():
             with self.adb_lock:
                 if self.closing:

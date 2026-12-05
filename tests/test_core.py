@@ -33,6 +33,15 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs['env'], env)
         with self.assertRaises(ValueError): core.adb_server('adb', 'other', env)
 
+    @patch('core.run_adb')
+    def test_android_ready_waits_for_boot(self, run):
+        run.side_effect = ['offline']
+        self.assertFalse(core.android_ready('adb', 5554, {}))
+        run.side_effect = ['device', '0']
+        self.assertFalse(core.android_ready('adb', 5554, {}))
+        run.side_effect = ['device', '1']
+        self.assertTrue(core.android_ready('adb', 5554, {}))
+
     def test_gps_and_validation(self):
         self.assertEqual(core.gps_command('45', '5'), ['emu', 'geo', 'fix', '5', '45'])
         for val in ('nan', 'inf', '91'):
