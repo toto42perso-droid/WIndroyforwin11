@@ -100,3 +100,20 @@ def describe_exit(code):
     if unsigned == 0xc0000005:
         return '0xC0000005 : erreur d’accès mémoire dans le processus Android.'
     return f'Code {code} (0x{unsigned:08X}).'
+
+
+def qemu_command(executable, iso):
+    executable = Path(executable).resolve()
+    iso = Path(iso).resolve()
+    if not executable.is_file() or not iso.is_file():
+        raise ValueError('Sélectionnez un exécutable QEMU et un fichier ISO existants.')
+    if iso.suffix.lower() != '.iso':
+        raise ValueError('Le fichier Android doit être une image ISO.')
+    firmware = executable.parent / 'share' / 'qemu'
+    if not firmware.is_dir():
+        raise ValueError('Dossier share/qemu absent près de QEMU : décompressez toute son archive.')
+    # No hard disks, host folders, networking, hypervisor or raw devices are passed.
+    return [str(executable), '-L', str(firmware), '-machine', 'pc,accel=tcg',
+            '-cpu', 'max', '-m', '2048', '-smp', '2', '-cdrom', str(iso),
+            '-boot', 'd', '-nic', 'none', '-display', 'sdl', '-no-reboot']
+

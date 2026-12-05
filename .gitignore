@@ -7,3 +7,6 @@ jdk/
 .setup/
 
 .runtime/
+
+qemu/
+images/
