@@ -12,12 +12,25 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 function Download-Checked([string]$url, [string]$target, [string]$hash) {
+    if (Test-Path -LiteralPath $target) {
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $target).Hash -eq $hash) {
+            Write-Host "Archive deja telechargee et verifiee : $target"
+            return
+        }
+        Remove-Item -LiteralPath $target -Force
+    }
     Write-Host "Telechargement : $url"
     Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $target
     if ((Get-FileHash -Algorithm SHA256 -LiteralPath $target).Hash -ne $hash) {
         Remove-Item -LiteralPath $target -Force
         throw 'La verification SHA-256 a echoue. Installation interrompue.'
     }
+}
+function Extract-Zip([string]$archive, [string]$destination) {
+    # Expand-Archive in Windows PowerShell 5.1 can fail on Google's ZIP
+    # directory entries. The .NET extractor handles them correctly.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($archive, $destination)
 }
 function Check-Exit([string]$step) {
     if ($LASTEXITCODE -ne 0) { throw "$step a echoue (code $LASTEXITCODE)." }
@@ -63,7 +76,7 @@ try {
         $unpack = Join-Path $staging 'jdk-extract'
         if (Test-Path $unpack) { Remove-Item -Recurse -Force -LiteralPath $unpack }
         if (Test-Path $env:JAVA_HOME) { throw 'Dossier jdk incomplet deja present : renommez-le avant de recommencer.' }
-        Expand-Archive -LiteralPath $archive -DestinationPath $unpack
+        Extract-Zip $archive $unpack
         $jdkDir = @(Get-ChildItem -LiteralPath $unpack -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'bin\java.exe') })
         if ($jdkDir.Count -ne 1) { throw 'Archive JDK inattendue.' }
         Move-Item -LiteralPath $jdkDir[0].FullName -Destination $env:JAVA_HOME
@@ -75,7 +88,7 @@ try {
         Download-Checked 'https://dl.google.com/android/repository/commandlinetools-win-13114758_latest.zip' $archive '98b565cb657b012dae6794cefc0f66ae1efb4690c699b78a614b4a6a3505b003'
         $unpack = Join-Path $staging 'tools-extract'
         if (Test-Path $unpack) { Remove-Item -Recurse -Force -LiteralPath $unpack }
-        Expand-Archive -LiteralPath $archive -DestinationPath $unpack
+        Extract-Zip $archive $unpack
         $dest = Join-Path $sdk 'cmdline-tools\latest'
         if (Test-Path $dest) { throw 'Dossier cmdline-tools/latest incomplet : renommez-le avant de recommencer.' }
         New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
