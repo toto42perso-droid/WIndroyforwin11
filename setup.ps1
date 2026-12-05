@@ -27,10 +27,31 @@ function Download-Checked([string]$url, [string]$target, [string]$hash) {
     }
 }
 function Extract-Zip([string]$archive, [string]$destination) {
-    # Expand-Archive in Windows PowerShell 5.1 can fail on Google's ZIP
-    # directory entries. The .NET extractor handles them correctly.
+    # PowerShell 5.1's Expand-Archive fails on some Google ZIP directory entries.
+    # Create parent directories explicitly, then extract each entry with .NET.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [System.IO.Compression.ZipFile]::ExtractToDirectory($archive, $destination)
+    [void][IO.Directory]::CreateDirectory($destination)
+    $base = [IO.Path]::GetFullPath($destination).TrimEnd('\') + '\'
+    $zip = [IO.Compression.ZipFile]::OpenRead([IO.Path]::GetFullPath($archive))
+    try {
+        foreach ($entry in $zip.Entries) {
+            $name = $entry.FullName.Replace('/', '\')
+            if ([string]::IsNullOrWhiteSpace($name)) { continue }
+            if ([IO.Path]::IsPathRooted($name)) { throw 'Chemin absolu interdit dans le ZIP.' }
+            $target = [IO.Path]::GetFullPath((Join-Path $base $name))
+            if (-not $target.StartsWith($base, [StringComparison]::OrdinalIgnoreCase)) {
+                throw 'Chemin hors du dossier interdit dans le ZIP.'
+            }
+            if ($name.EndsWith('\')) {
+                [void][IO.Directory]::CreateDirectory($target)
+            } else {
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $false)
+            }
+        }
+    } finally {
+        $zip.Dispose()
+    }
 }
 function Check-Exit([string]$step) {
     if ($LASTEXITCODE -ne 0) { throw "$step a echoue (code $LASTEXITCODE)." }
@@ -40,7 +61,7 @@ try {
     if (-not [Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -notin @('AMD64', 'x86')) {
         throw 'Windows x64 est requis ; ARM64 n est pas pris en charge par ce script.'
     }
-    Write-Host 'Preparation locale Android 10. Aucun pilote ni droit administrateur ne sera demande.'
+    Write-Host 'Preparation locale Android 10 - correctif extraction v2. Aucun pilote ni droit administrateur ne sera demande.'
     Write-Host 'Le telechargement des outils Android est soumis aux conditions Google :'
     Write-Host 'https://developer.android.com/studio/terms'
     $consent = Read-Host 'Acceptez-vous ces conditions pour telecharger les outils ? (o/n)'
