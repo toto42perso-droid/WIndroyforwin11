@@ -26,7 +26,7 @@ Au démarrage, ADB peut être hors ligne tant que l'émulateur n'a pas fini de d
 
 ## Fermeture inattendue de l'émulateur
 
-Le code Windows `0xC0000005` signifie une erreur d'accès mémoire dans le processus de l'émulateur ; il ne permet pas, à lui seul, d'identifier la cause. Le lanceur enregistre les messages de l'émulateur dans `.runtime/emulator.log` (écrasé à chaque démarrage). En cas de problème, fermez le panneau et consultez ce fichier ; retirez les chemins personnels avant de partager le journal si vous le souhaitez. Les sorties et les données Android restent dans le dossier du projet. Ne supprimez pas l'AVD avant d'avoir sauvegardé vos données.
+Le code Windows `0xC0000005` signifie une erreur d'accès mémoire dans le processus de l'émulateur ; il ne permet pas, à lui seul, d'identifier la cause. Le lanceur enregistre les messages détaillés de l'émulateur et du noyau dans `.runtime/emulator.log` (écrasé à chaque démarrage). Le fichier est créé dès le lancement ; il peut rester longtemps sans nouveaux messages si le moteur est bloqué. Dans l'Explorateur Windows, tapez directement `.runtime` dans la barre d'adresse du dossier du projet si le dossier n'est pas visible. En cas de problème, fermez le panneau et consultez ce fichier ; retirez les chemins personnels avant de partager le journal si vous le souhaitez. Les sorties et les données Android restent dans le dossier du projet. Ne supprimez pas l'AVD avant d'avoir sauvegardé vos données.
 
 ## Supprimer le projet
 

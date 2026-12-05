@@ -11,6 +11,8 @@ class CoreTest(unittest.TestCase):
     def test_software_only(self):
         cmd = core.emulator_command('emulator', 'PortableAndroid', 5554)
         self.assertEqual(cmd[cmd.index('-accel') + 1], 'off')
+        self.assertIn('-show-kernel', cmd)
+        self.assertIn('-verbose', cmd)
         with tempfile.TemporaryDirectory() as root:
             self.assertEqual(core.emulator_environment(root)['ANDROID_I_WANT_MY_TCG'], 'yes')
         for port in (5553, 5555, 5586):

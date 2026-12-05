@@ -86,6 +86,8 @@ class App(tk.Tk):
             adb_server(self.adb, 'start-server', self.env)
             self.adb_started = True
             self.log_file = self.log_path.open('wb')
+            self.log_file.write(('Lancement Android : ' + ' '.join(command) + '\r\n').encode('utf-8', errors='replace'))
+            self.log_file.flush()
             self.process = subprocess.Popen(command, env=self.env, cwd=ROOT,
                                             stdout=self.log_file, stderr=subprocess.STDOUT)
         except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
@@ -93,7 +95,7 @@ class App(tk.Tk):
             self.cleanup_adb()
             messagebox.showerror('Démarrage impossible', str(exc)); return
         self.ready = False
-        self.status.set('Android démarre : ADB peut être hors ligne pendant plusieurs minutes.')
+        self.status.set('Android démarre : ADB peut être hors ligne plusieurs minutes. Journal : .runtime/emulator.log')
         self.after(1000, self.watch)
         self.after(3000, self.check_ready)
 

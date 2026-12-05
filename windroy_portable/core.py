@@ -55,7 +55,7 @@ def emulator_command(exe, avd, port):
         raise ValueError('Nom AVD invalide')
     if port < 5554 or port > 5584 or port % 2:
         raise ValueError('Le port doit être pair entre 5554 et 5584')
-    return [str(exe), '-avd', avd, '-port', str(port), '-accel', 'off', '-gpu', 'software', '-no-snapshot']
+    return [str(exe), '-avd', avd, '-port', str(port), '-accel', 'off', '-gpu', 'software', '-no-snapshot', '-verbose', '-show-kernel']
 
 
 def number(value, low, high):
