@@ -109,9 +109,11 @@ def qemu_command(executable, iso):
         raise ValueError('Sélectionnez un exécutable QEMU et un fichier ISO existants.')
     if iso.suffix.lower() != '.iso':
         raise ValueError('Le fichier Android doit être une image ISO.')
-    firmware = executable.parent / 'share' / 'qemu'
-    if not firmware.is_dir():
-        raise ValueError('Dossier share/qemu absent près de QEMU : décompressez toute son archive.')
+    # Different QEMU packages put BIOS files in share/ or share/qemu/.
+    candidates = (executable.parent / 'share', executable.parent / 'share' / 'qemu')
+    firmware = next((path for path in candidates if (path / 'bios-256k.bin').is_file()), None)
+    if firmware is None:
+        raise ValueError('BIOS QEMU introuvable : recherchez bios-256k.bin dans share ou share/qemu à côté de l’exécutable et décompressez toute son archive.')
     # No hard disks, host folders, networking, hypervisor or raw devices are passed.
     return [str(executable), '-L', str(firmware), '-machine', 'pc,accel=tcg',
             '-cpu', 'max', '-m', '2048', '-smp', '2', '-cdrom', str(iso),
