@@ -24,6 +24,10 @@ Les outils sont téléchargés auprès de Google et GitHub dans le dossier du pr
 
 Au démarrage, ADB peut être hors ligne tant que l'émulateur n'a pas fini de démarrer. Le panneau attend désormais le signal `sys.boot_completed` avant d'autoriser les commandes. En mode logiciel, l'attente peut être très longue. Si l'état ne change pas, fermez le panneau et l'émulateur, fermez Android Studio et ses émulateurs, puis relancez : un autre serveur ADB peut entrer en concurrence. Ne désactivez pas Hyper-V ou les protections Windows. Si le problème persiste, communiquez le temps d'attente, ce qui apparaît dans la fenêtre Android et les messages de la console du lanceur ; ces informations peuvent contenir des chemins personnels.
 
+## Fermeture inattendue de l'émulateur
+
+Le code Windows `0xC0000005` signifie une erreur d'accès mémoire dans le processus de l'émulateur ; il ne permet pas, à lui seul, d'identifier la cause. Le lanceur enregistre les messages de l'émulateur dans `.runtime/emulator.log` (écrasé à chaque démarrage). En cas de problème, fermez le panneau et consultez ce fichier ; retirez les chemins personnels avant de partager le journal si vous le souhaitez. Les sorties et les données Android restent dans le dossier du projet. Ne supprimez pas l'AVD avant d'avoir sauvegardé vos données.
+
 ## Supprimer le projet
 
 La préparation place le SDK, Java, Python et les téléchargements dans ce dossier. Les données Android, le profil utilisé par les processus enfants, leurs caches et fichiers temporaires sont dirigés vers `.android/` et `.runtime/` dans ce même dossier. Le panneau démarre un serveur ADB distinct sur un port local et essaie de l'arrêter à la fermeture, sans arrêter le serveur ADB habituel. Ces réglages d'environnement sont limités aux processus du projet : ils ne modifient pas les variables système.

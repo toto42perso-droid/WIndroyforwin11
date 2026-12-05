@@ -7,7 +7,7 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from core import adb_server, android_ready, emulator_command, emulator_environment, gps_command, run_adb, sdk_executables, sensor_command
+from core import adb_server, android_ready, describe_exit, emulator_command, emulator_environment, gps_command, run_adb, sdk_executables, sensor_command
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -18,6 +18,8 @@ class App(tk.Tk):
         self.title('Contrôles Android portable — prototype')
         self.geometry('600x650')
         self.process = None
+        self.log_file = None
+        self.log_path = ROOT / ".runtime" / "emulator.log"
         self.port = 5554
         self.env = None
         self.adb_started = False
@@ -83,8 +85,11 @@ class App(tk.Tk):
             self.env = emulator_environment(ROOT, self.sdk.get(), adb_port)
             adb_server(self.adb, 'start-server', self.env)
             self.adb_started = True
-            self.process = subprocess.Popen(command, env=self.env, cwd=ROOT)
+            self.log_file = self.log_path.open('wb')
+            self.process = subprocess.Popen(command, env=self.env, cwd=ROOT,
+                                            stdout=self.log_file, stderr=subprocess.STDOUT)
         except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            self.close_log()
             self.cleanup_adb()
             messagebox.showerror('Démarrage impossible', str(exc)); return
         self.ready = False
@@ -97,8 +102,9 @@ class App(tk.Tk):
         code = self.process.poll()
         if code is not None:
             self.process = None
+            self.close_log()
             self.cleanup_adb()
-            messagebox.showinfo('Émulateur fermé', f'Le processus Android est terminé (code {code}).')
+            messagebox.showinfo('Émulateur fermé', f'Le processus Android est terminé.\n{describe_exit(code)}\n\nJournal : {self.log_path}\nLe journal peut contenir des chemins personnels.')
             self.destroy()
         else:
             self.after(1000, self.watch)
@@ -165,6 +171,11 @@ class App(tk.Tk):
             self.process.terminate()
             self.status.set('Arrêt de l’émulateur…')
 
+    def close_log(self):
+        if self.log_file is not None:
+            self.log_file.close()
+            self.log_file = None
+
     def cleanup_adb(self):
         self.closing = True
         with self.adb_lock:
@@ -183,6 +194,7 @@ class App(tk.Tk):
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait(timeout=5)
+        self.close_log()
         self.cleanup_adb()
         self.destroy()
 

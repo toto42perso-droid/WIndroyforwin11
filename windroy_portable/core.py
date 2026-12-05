@@ -91,3 +91,10 @@ def android_ready(adb, port, env):
     if run_adb(adb, port, ['get-state'], env, timeout=5) != 'device':
         return False
     return run_adb(adb, port, ['shell', 'getprop', 'sys.boot_completed'], env, timeout=5) == '1'
+
+
+def describe_exit(code):
+    unsigned = code & 0xffffffff
+    if unsigned == 0xc0000005:
+        return '0xC0000005 : erreur d’accès mémoire dans le processus Android.'
+    return f'Code {code} (0x{unsigned:08X}).'

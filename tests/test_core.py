@@ -42,6 +42,11 @@ class CoreTest(unittest.TestCase):
         run.side_effect = ['device', '1']
         self.assertTrue(core.android_ready('adb', 5554, {}))
 
+    def test_describe_exit(self):
+        self.assertIn('0xC0000005', core.describe_exit(3221225477))
+        self.assertIn('0xC0000005', core.describe_exit(-1073741819))
+        self.assertIn('0x00000001', core.describe_exit(1))
+
     def test_gps_and_validation(self):
         self.assertEqual(core.gps_command('45', '5'), ['emu', 'geo', 'fix', '5', '45'])
         for val in ('nan', 'inf', '91'):
