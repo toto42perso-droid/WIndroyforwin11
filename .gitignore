@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+sdk/
+python/
+.android/
+jdk/
+.setup/
+
+.runtime/
+
+qemu/
+images/
+donnees-qemu/
