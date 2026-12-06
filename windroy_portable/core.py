@@ -102,7 +102,7 @@ def describe_exit(code):
     return f'Code {code} (0x{unsigned:08X}).'
 
 
-def qemu_command(executable, iso, disk=None, boot='live', allow_reboot=False):
+def qemu_command(executable, iso, disk=None, boot='live', allow_reboot=False, serial_log=None):
     executable = Path(executable).resolve()
     iso = Path(iso).resolve()
     if not executable.is_file() or not iso.is_file():
@@ -129,6 +129,8 @@ def qemu_command(executable, iso, disk=None, boot='live', allow_reboot=False):
     else:
         command += ['-boot', 'c']
     command += ['-nic', 'none', '-display', 'sdl']
+    if serial_log is not None:
+        command += ['-serial', 'file:' + str(Path(serial_log).resolve())]
     if not allow_reboot:
         command.append('-no-reboot')
     return command

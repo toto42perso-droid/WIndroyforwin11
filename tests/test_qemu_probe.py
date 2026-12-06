@@ -21,6 +21,12 @@ class QemuProbeTest(unittest.TestCase):
             self.assertEqual(command[command.index('-nic') + 1], 'none')
             self.assertNotIn('-drive', command)
             self.assertIn('-no-reboot', command)
+            self.assertNotIn('-serial', command)
+            serial = root / 'serial.log'
+            diagnostic = qemu_command(exe, iso, serial_log=serial)
+            self.assertEqual(diagnostic[diagnostic.index('-serial') + 1], 'file:' + str(serial))
+            self.assertNotIn('-drive', diagnostic)
+            self.assertIn('pc,accel=tcg', diagnostic)
             reboot_command = qemu_command(exe, iso, allow_reboot=True)
             self.assertNotIn('-no-reboot', reboot_command)
             self.assertNotIn('-drive', reboot_command)

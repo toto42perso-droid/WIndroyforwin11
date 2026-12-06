@@ -134,6 +134,11 @@ l'installateur ISO directement sur le PC ni sur une clé USB.
 - GearLock « Read-only file system » : l'ancien ISO Bliss OS 12 peut échouer en
   Live parce qu'il essaie d'écrire sur le média en lecture seule. Ne modifie pas
   Windows pour contourner ce problème ; essaie une autre image en mode Live.
+- Pour diagnostiquer un démarrage en boucle, coche « Enregistrer la sortie série
+  pour diagnostic » avant de lancer. Le fichier .runtime\qemu-serial.log est
+  remplacé à chaque essai avec cette option. Selon l'ISO, il peut rester vide :
+  le système invité doit envoyer ses messages sur le port série. Ferme QEMU
+  avant de le lire et masque les informations personnelles avant de le partager.
 - Pour demander de l'aide, ferme QEMU et ouvre .runtime\qemu-test.log. Envoie le
   message d'erreur et les dernières lignes ; masque tes chemins personnels si tu
   le souhaites. Le journal est remplacé à chaque lancement.

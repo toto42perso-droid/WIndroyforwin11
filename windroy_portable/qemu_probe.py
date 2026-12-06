@@ -15,7 +15,7 @@ class Probe(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title('Essai QEMU — Android portable')
-        self.geometry('730x500')
+        self.geometry('730x530')
         self.proc = None
         self.log = None
         self.protocol('WM_DELETE_WINDOW', self.close)
@@ -23,6 +23,7 @@ class Probe(tk.Tk):
         self.iso = tk.StringVar()
         self.boot = tk.StringVar(value='live')
         self.allow_reboot = tk.BooleanVar(value=False)
+        self.serial_debug = tk.BooleanVar(value=False)
         self.disk = ROOT / 'donnees-qemu' / 'android.qcow2'
         self.status = tk.StringVar(value='Choisissez QEMU et une image Android ISO pour PC.')
         outer = ttk.Frame(self, padding=12); outer.pack(fill='both', expand=True)
@@ -37,6 +38,7 @@ class Probe(tk.Tk):
         for label, value in [('Live : pas de disque', 'live'), ('Installation depuis l’ISO sur le disque virtuel', 'install'), ('Démarrer le disque virtuel installé', 'disk')]:
             ttk.Radiobutton(outer, text=label, variable=self.boot, value=value).pack(anchor='w')
         ttk.Checkbutton(outer, text='Autoriser le redémarrage automatique (test)', variable=self.allow_reboot).pack(anchor='w')
+        ttk.Checkbutton(outer, text='Enregistrer la sortie série pour diagnostic (expérimental)', variable=self.serial_debug).pack(anchor='w')
         ttk.Button(outer, text='2. Démarrer QEMU', command=self.start).pack(anchor='w', pady=3)
         ttk.Label(outer, textvariable=self.status, wraplength=640).pack(anchor='w', pady=8)
 
@@ -74,8 +76,10 @@ class Probe(tk.Tk):
                 raise ValueError('Placez QEMU et l’ISO dans le dossier du projet.')
             if not self.disk.resolve().is_relative_to(ROOT.resolve()):
                 raise ValueError('Le disque doit rester dans le dossier du projet.')
-            cmd = qemu_command(exe, iso, self.disk, self.boot.get(), allow_reboot=self.allow_reboot.get())
             env = emulator_environment(ROOT)
+            serial_log = ROOT / '.runtime' / 'qemu-serial.log' if self.serial_debug.get() else None
+            cmd = qemu_command(exe, iso, self.disk, self.boot.get(),
+                               allow_reboot=self.allow_reboot.get(), serial_log=serial_log)
             log_path = ROOT / '.runtime' / 'qemu-test.log'
             self.log = log_path.open('wb')
             self.log.write(('Commande : ' + subprocess.list2cmdline(cmd) + '\r\n').encode('utf-8'))
