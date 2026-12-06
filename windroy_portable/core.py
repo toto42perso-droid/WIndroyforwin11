@@ -102,7 +102,7 @@ def describe_exit(code):
     return f'Code {code} (0x{unsigned:08X}).'
 
 
-def qemu_command(executable, iso, disk=None, boot='live'):
+def qemu_command(executable, iso, disk=None, boot='live', allow_reboot=False):
     executable = Path(executable).resolve()
     iso = Path(iso).resolve()
     if not executable.is_file() or not iso.is_file():
@@ -128,7 +128,10 @@ def qemu_command(executable, iso, disk=None, boot='live'):
         command += ['-cdrom', str(iso), '-boot', 'd']
     else:
         command += ['-boot', 'c']
-    return command + ['-nic', 'none', '-display', 'sdl', '-no-reboot']
+    command += ['-nic', 'none', '-display', 'sdl']
+    if not allow_reboot:
+        command.append('-no-reboot')
+    return command
 
 
 def create_qemu_disk(qemu_img, destination, env):

@@ -85,7 +85,11 @@ conserver les autres ISO, mais ne les mélange pas avec les fichiers QEMU.
 6) Dans le menu Android-x86, si disponible, choisis :
    Advanced Options -> Live - No Hardware Acceleration.
    Sinon, choisis l'option Live / Run without installation.
-7) Patiente : le démarrage peut prendre plusieurs minutes ou rester bloqué.
+7) Pour tester un éventuel redémarrage, coche « Autoriser le redémarrage
+   automatique (test) » avant de démarrer. Sinon QEMU se ferme si l'invité
+   demande un redémarrage. Un arrêt demandé par l'invité peut toujours fermer
+   QEMU. En mode Live, un redémarrage repart de l'ISO et peut boucler.
+8) Patiente : le démarrage peut prendre plusieurs minutes ou rester bloqué.
 
 Ce mode ne connecte pas le disque virtuel et n'enregistre pas tes modifications.
 Il est préférable de tester d'abord ici. QEMU utilise -accel tcg, sans Hyper-V.
