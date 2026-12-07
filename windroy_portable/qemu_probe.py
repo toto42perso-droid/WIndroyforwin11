@@ -15,7 +15,7 @@ class Probe(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title('Essai QEMU — Android portable')
-        self.geometry('730x530')
+        self.geometry('730x570')
         self.proc = None
         self.log = None
         self.protocol('WM_DELETE_WINDOW', self.close)
@@ -24,6 +24,8 @@ class Probe(tk.Tk):
         self.boot = tk.StringVar(value='live')
         self.allow_reboot = tk.BooleanVar(value=False)
         self.serial_debug = tk.BooleanVar(value=False)
+        self.memory = tk.StringVar(value='2048')
+        self.cores = tk.StringVar(value='2')
         self.disk = ROOT / 'donnees-qemu' / 'android.qcow2'
         self.status = tk.StringVar(value='Choisissez QEMU et une image Android ISO pour PC.')
         outer = ttk.Frame(self, padding=12); outer.pack(fill='both', expand=True)
@@ -37,6 +39,11 @@ class Probe(tk.Tk):
         ttk.Button(outer, text='1. Créer le disque virtuel', command=self.make_disk).pack(anchor='w')
         for label, value in [('Live : pas de disque', 'live'), ('Installation depuis l’ISO sur le disque virtuel', 'install'), ('Démarrer le disque virtuel installé', 'disk')]:
             ttk.Radiobutton(outer, text=label, variable=self.boot, value=value).pack(anchor='w')
+        resources = ttk.Frame(outer); resources.pack(anchor='w', pady=3)
+        ttk.Label(resources, text='Mémoire invitée (Mio) :').pack(side='left')
+        ttk.Combobox(resources, textvariable=self.memory, values=('1024', '1536', '2048', '3072'), state='readonly', width=6).pack(side='left', padx=5)
+        ttk.Label(resources, text='Cœurs émulés :').pack(side='left')
+        ttk.Combobox(resources, textvariable=self.cores, values=('1', '2', '4'), state='readonly', width=4).pack(side='left', padx=5)
         ttk.Checkbutton(outer, text='Autoriser le redémarrage automatique (test)', variable=self.allow_reboot).pack(anchor='w')
         ttk.Checkbutton(outer, text='Enregistrer la sortie série pour diagnostic (expérimental)', variable=self.serial_debug).pack(anchor='w')
         ttk.Button(outer, text='2. Démarrer QEMU', command=self.start).pack(anchor='w', pady=3)
@@ -79,7 +86,8 @@ class Probe(tk.Tk):
             env = emulator_environment(ROOT)
             serial_log = ROOT / '.runtime' / 'qemu-serial.log' if self.serial_debug.get() else None
             cmd = qemu_command(exe, iso, self.disk, self.boot.get(),
-                               allow_reboot=self.allow_reboot.get(), serial_log=serial_log)
+                               allow_reboot=self.allow_reboot.get(), serial_log=serial_log,
+                               memory_mb=int(self.memory.get()), cores=int(self.cores.get()))
             log_path = ROOT / '.runtime' / 'qemu-test.log'
             self.log = log_path.open('wb')
             self.log.write(('Commande : ' + subprocess.list2cmdline(cmd) + '\r\n').encode('utf-8'))

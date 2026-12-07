@@ -81,6 +81,8 @@ conserver les autres ISO, mais ne les mélange pas avec les fichiers QEMU.
 2) Double-clique sur Test-QEMU.bat.
 3) Vérifie le chemin vers qemu\qemu-system-x86_64.exe.
 4) Clique sur Parcourir pour sélectionner ton ISO dans images.
+   Si Windows manque de mémoire, essaie 1536 Mio et 1 cœur émulé.
+   Ces réglages sont expérimentaux : ils ne garantissent ni vitesse ni démarrage.
 5) Coche « Live : pas de disque », puis « 2. Démarrer QEMU ».
 6) Dans le menu Android-x86, si disponible, choisis :
    Advanced Options -> Live - No Hardware Acceleration.
@@ -129,6 +131,8 @@ l'installateur ISO directement sur le PC ni sur une clé USB.
   le Gestionnaire des tâches. Une activité CPU ne garantit pas que ça progresse.
 - « BIOS QEMU introuvable » : vérifie qemu\share\bios-256k.bin et garde toute
   l'archive extraite. Certaines distributions utilisent qemu\share\qemu.
+- GRUB « Error 17 » : la partition indiquée peut être illisible ou incorrecte.
+  Note le message complet ; ne reformate pas et ne réinstalle pas sans sauvegarde.
 - Écran « Booting from Hard Disk » bloqué : le chargeur de démarrage peut manquer
   ou être incompatible. Ne reformate pas le disque virtuel sans sauvegarde.
 - GearLock « Read-only file system » : l'ancien ISO Bliss OS 12 peut échouer en

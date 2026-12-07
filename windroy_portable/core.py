@@ -102,7 +102,7 @@ def describe_exit(code):
     return f'Code {code} (0x{unsigned:08X}).'
 
 
-def qemu_command(executable, iso, disk=None, boot='live', allow_reboot=False, serial_log=None):
+def qemu_command(executable, iso, disk=None, boot='live', allow_reboot=False, serial_log=None, memory_mb=2048, cores=2):
     executable = Path(executable).resolve()
     iso = Path(iso).resolve()
     if not executable.is_file() or not iso.is_file():
@@ -116,8 +116,10 @@ def qemu_command(executable, iso, disk=None, boot='live', allow_reboot=False, se
         raise ValueError('BIOS QEMU introuvable : recherchez bios-256k.bin dans share ou share/qemu à côté de l’exécutable et décompressez toute son archive.')
     if boot not in ('live', 'install', 'disk'):
         raise ValueError('Mode de démarrage invalide.')
+    if memory_mb not in (1024, 1536, 2048, 3072) or cores not in (1, 2, 4):
+        raise ValueError('Mémoire ou nombre de processeurs invalide.')
     command = [str(executable), '-L', str(firmware), '-machine', 'pc,accel=tcg',
-               '-cpu', 'max', '-m', '2048', '-smp', '2']
+               '-cpu', 'max', '-m', str(memory_mb), '-smp', str(cores)]
     if boot != 'live':
         if disk is None or not Path(disk).is_file() or Path(disk).suffix.lower() != '.qcow2':
             raise ValueError('Le disque virtuel qcow2 est absent.')
