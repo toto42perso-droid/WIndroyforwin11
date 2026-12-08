@@ -106,7 +106,7 @@ class QemuProbeTest(unittest.TestCase):
                     return SimpleNamespace(returncode=0, stdout=json.dumps({'format': 'qcow2', 'virtual-size': 512*200}), stderr='')
                 output = Path(next(a[3:] for a in args if a.startswith('of=')))
                 if 'skip=65' in args:
-                    self.assertIn('count=2', args); output.write_bytes(sb)
+                    self.assertIn('count=67', args); output.write_bytes(sb)
                 else:
                     self.assertIn('count=1', args); output.write_bytes(mbr)
                 return SimpleNamespace(returncode=0, stdout='', stderr='')

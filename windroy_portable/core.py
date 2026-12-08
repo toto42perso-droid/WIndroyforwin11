@@ -241,8 +241,11 @@ def diagnose_qemu_disk(qemu_img, disk, env, temp_dir):
                     report += f'\nPartition {i+1} : superbloc non lu (limites invalides).'
                     continue
                 block = Path(tmp) / f'superblock-{i}.bin'
+                # qemu-img dd treats count as an absolute input endpoint, not
+                # a block count relative to skip (unlike standard dd).
+                skip = start + 2
                 run([str(qemu_img), 'dd', '-f', 'qcow2', '-O', 'raw', 'if=' + str(disk),
-                     'of=' + str(block), 'bs=512', 'skip=' + str(start + 2), 'count=2'])
+                     'of=' + str(block), 'bs=512', 'skip=' + str(skip), 'count=' + str(skip + 2)])
                 report += f'\nPartition {i+1} : ' + diagnostic_ext_superblock(block.read_bytes())
     return (f"Diagnostic en lecture seule du disque qcow2\nCapacité virtuelle : {info['virtual-size']} octets\n"
             + report + '\n')
