@@ -183,12 +183,30 @@ def diagnostic_mbr(data, virtual_size):
             lines.append('Partition GPT protectrice détectée : la table GPT n’est pas analysée.')
     if not found:
         lines.append('Aucune entrée de partition MBR trouvée.')
-    lines.append('Ce diagnostic ne vérifie ni le système de fichiers ni la configuration GRUB.')
+    lines.append('La table MBR seule ne vérifie ni la configuration GRUB ni l’intégrité des fichiers.')
     return '\n'.join(lines)
 
 
+
+def diagnostic_ext_superblock(data):
+    """Decode a few ext superblock features without mounting or checking integrity."""
+    if len(data) != 1024:
+        raise ValueError('Lecture du superbloc incomplète.')
+    if data[56:58] != b'\x53\xef':
+        return 'Signature ext absente : format non identifié (ou superbloc invalide).'
+    compat = int.from_bytes(data[92:96], 'little')
+    incompat = int.from_bytes(data[96:100], 'little')
+    ro_compat = int.from_bytes(data[100:104], 'little')
+    features = [('journal', bool(compat & 0x4)), ('extents', bool(incompat & 0x40)),
+                ('64bit', bool(incompat & 0x80)), ('metadata_csum', bool(ro_compat & 0x400))]
+    names = ', '.join(f'{name}={"oui" if present else "non"}' for name, present in features)
+    return (f'Signature ext présente ; options : {names}.\n'
+            f'Flags compat=0x{compat:08x}, incompat=0x{incompat:08x}, ro_compat=0x{ro_compat:08x}.\n'
+            'Signature et options seules ne prouvent ni intégrité, ni compatibilité avec ce GRUB.')
+
+
 def diagnose_qemu_disk(qemu_img, disk, env, temp_dir):
-    """Inspect metadata and one guest sector using read-only input, never repair."""
+    """Inspect metadata, MBR and eligible ext superblocks without modifying the disk."""
     import json
     import tempfile
     qemu_img, disk, temp_dir = Path(qemu_img), Path(disk), Path(temp_dir)
@@ -211,5 +229,20 @@ def diagnose_qemu_disk(qemu_img, disk, env, temp_dir):
         run([str(qemu_img), 'dd', '-f', 'qcow2', '-O', 'raw', 'if=' + str(disk),
              'of=' + str(sector), 'bs=512', 'count=1'])
         data = sector.read_bytes()
+        report = diagnostic_mbr(data, info['virtual-size'])
+        if data[510:512] == b'\x55\xaa':
+            for i in range(4):
+                entry = data[446 + i * 16:462 + i * 16]
+                start = int.from_bytes(entry[8:12], 'little')
+                count = int.from_bytes(entry[12:16], 'little')
+                if entry[4] != 0x83:
+                    continue
+                if start == 0 or count < 4 or (start + count) * 512 > info['virtual-size']:
+                    report += f'\nPartition {i+1} : superbloc non lu (limites invalides).'
+                    continue
+                block = Path(tmp) / f'superblock-{i}.bin'
+                run([str(qemu_img), 'dd', '-f', 'qcow2', '-O', 'raw', 'if=' + str(disk),
+                     'of=' + str(block), 'bs=512', 'skip=' + str(start + 2), 'count=2'])
+                report += f'\nPartition {i+1} : ' + diagnostic_ext_superblock(block.read_bytes())
     return (f"Diagnostic en lecture seule du disque qcow2\nCapacité virtuelle : {info['virtual-size']} octets\n"
-            + diagnostic_mbr(data, info['virtual-size']) + '\n')
+            + report + '\n')

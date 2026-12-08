@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'windroy_portable'))
-from core import qemu_command, create_qemu_disk, diagnostic_mbr, diagnose_qemu_disk
+from core import qemu_command, create_qemu_disk, diagnostic_mbr, diagnose_qemu_disk, diagnostic_ext_superblock
 from unittest.mock import patch
 
 class QemuProbeTest(unittest.TestCase):
@@ -76,6 +76,49 @@ class QemuProbeTest(unittest.TestCase):
         self.assertIn('hors disque', diagnostic_mbr(bytes(data), 512))
         self.assertIn('absente', diagnostic_mbr(bytes(512), 512))
         with self.assertRaises(ValueError): diagnostic_mbr(b'', 512)
+
+    def test_ext_superblock(self):
+        data = bytearray(1024)
+        self.assertIn('Signature ext absente', diagnostic_ext_superblock(data))
+        data[56:58] = b'\x53\xef'
+        data[92:96] = (4).to_bytes(4, 'little')
+        data[96:100] = (0xc0).to_bytes(4, 'little')
+        data[100:104] = (0x400).to_bytes(4, 'little')
+        result = diagnostic_ext_superblock(data)
+        for word in ('journal=oui', 'extents=oui', '64bit=oui', 'metadata_csum=oui'):
+            self.assertIn(word, result)
+        with self.assertRaises(ValueError): diagnostic_ext_superblock(b'')
+
+    @patch('core.subprocess.run')
+    def test_reads_valid_partition_superblock_only(self, run):
+        import json
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            exe, disk = root / 'qemu-img.exe', root / 'disk.qcow2'
+            exe.touch(); disk.write_bytes(b'preserve')
+            mbr = bytearray(512); mbr[510:512] = b'\x55\xaa'
+            mbr[450] = 0x83; mbr[454:458] = (63).to_bytes(4, 'little')
+            mbr[458:462] = (100).to_bytes(4, 'little')
+            sb = bytearray(1024); sb[56:58] = b'\x53\xef'
+            def fake(args, **kwargs):
+                if args[1] == 'info':
+                    return SimpleNamespace(returncode=0, stdout=json.dumps({'format': 'qcow2', 'virtual-size': 512*200}), stderr='')
+                output = Path(next(a[3:] for a in args if a.startswith('of=')))
+                if 'skip=65' in args:
+                    self.assertIn('count=2', args); output.write_bytes(sb)
+                else:
+                    self.assertIn('count=1', args); output.write_bytes(mbr)
+                return SimpleNamespace(returncode=0, stdout='', stderr='')
+            run.side_effect = fake
+            report = diagnose_qemu_disk(exe, disk, {}, root / 'temp')
+            self.assertIn('Partition 1 : Signature ext présente', report)
+            self.assertEqual(disk.read_bytes(), b'preserve')
+            self.assertEqual(run.call_count, 3)
+            mbr[458:462] = (1000).to_bytes(4, 'little')
+            report = diagnose_qemu_disk(exe, disk, {}, root / 'temp')
+            self.assertIn('superbloc non lu', report)
+            self.assertEqual(run.call_count, 5)
 
     @patch('core.subprocess.run')
     def test_read_only_disk_diagnostic_and_backing_refusal(self, run):
