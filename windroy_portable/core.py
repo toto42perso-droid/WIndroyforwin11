@@ -240,12 +240,23 @@ def diagnose_qemu_disk(qemu_img, disk, env, temp_dir):
                 if start == 0 or count < 4 or (start + count) * 512 > info['virtual-size']:
                     report += f'\nPartition {i+1} : superbloc non lu (limites invalides).'
                     continue
-                block = Path(tmp) / f'superblock-{i}.bin'
-                # qemu-img dd treats count as an absolute input endpoint, not
-                # a block count relative to skip (unlike standard dd).
-                skip = start + 2
-                run([str(qemu_img), 'dd', '-f', 'qcow2', '-O', 'raw', 'if=' + str(disk),
-                     'of=' + str(block), 'bs=512', 'skip=' + str(skip), 'count=' + str(skip + 2)])
-                report += f'\nPartition {i+1} : ' + diagnostic_ext_superblock(block.read_bytes())
-    return (f"Diagnostic en lecture seule du disque qcow2\nCapacité virtuelle : {info['virtual-size']} octets\n"
+                # Avoid version-dependent qemu-img dd skip/count interaction.
+                # Read a bounded prefix and extract the 1024-byte superblock.
+                end = (start + 4) * 512
+                if end > 8 * 1024 * 1024:
+                    report += f'\nPartition {i+1} : superbloc non lu (au-delà de la limite de 8 Mio).'
+                    continue
+                block = Path(tmp) / f'prefix-{i}.bin'
+                try:
+                    run([str(qemu_img), 'dd', '-f', 'qcow2', '-O', 'raw', 'if=' + str(disk),
+                         'of=' + str(block), 'bs=512', 'count=' + str(start + 4)])
+                    prefix = block.read_bytes()
+                    if len(prefix) < end:
+                        report += f'\nPartition {i+1} : lecture incomplète ({len(prefix)} octets sur {end}).'
+                        continue
+                    report += f'\nPartition {i+1} : ' + diagnostic_ext_superblock(prefix[(start + 2) * 512:end])
+                except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                    report += f'\nPartition {i+1} : lecture impossible : {exc}'
+
+    return (f"Diagnostic en lecture seule du disque qcow2 (version préfixe 1)\nCapacité virtuelle : {info['virtual-size']} octets\n"
             + report + '\n')

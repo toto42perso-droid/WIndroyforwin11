@@ -105,8 +105,12 @@ class QemuProbeTest(unittest.TestCase):
                 if args[1] == 'info':
                     return SimpleNamespace(returncode=0, stdout=json.dumps({'format': 'qcow2', 'virtual-size': 512*200}), stderr='')
                 output = Path(next(a[3:] for a in args if a.startswith('of=')))
-                if 'skip=65' in args:
-                    self.assertIn('count=67', args); output.write_bytes(sb)
+                self.assertFalse(any(arg.startswith('skip=') for arg in args))
+                if 'count=67' in args:
+                    prefix = bytearray(67 * 512)
+                    prefix[:512] = mbr
+                    prefix[65 * 512:67 * 512] = sb
+                    output.write_bytes(prefix)
                 else:
                     self.assertIn('count=1', args); output.write_bytes(mbr)
                 return SimpleNamespace(returncode=0, stdout='', stderr='')

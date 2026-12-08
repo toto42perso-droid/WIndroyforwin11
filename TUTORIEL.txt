@@ -134,7 +134,8 @@ l'installateur ISO directement sur le PC ni sur une clé USB.
 - Pour diagnostiquer le disque virtuel, ferme toutes les fenêtres QEMU, puis
   clique « Diagnostiquer le disque en lecture seule » dans Test-QEMU.bat.
   Envoie .runtime\diagnostic-disque.txt. Le test lit les métadonnées et le
-  premier secteur et le superbloc des partitions Linux MBR valides : il ne
+  premier secteur puis le début du disque jusqu’au superbloc des partitions
+  Linux MBR valides (8 Mio maximum, copie temporaire supprimée) : il ne
   répare pas GRUB et ne vérifie pas l’intégrité du système de fichiers. Il refuse les disques avec fichier externe déclaré.
 - GRUB « Error 17 » : la partition indiquée peut être illisible ou incorrecte.
   Note le message complet ; ne reformate pas et ne réinstalle pas sans sauvegarde.
