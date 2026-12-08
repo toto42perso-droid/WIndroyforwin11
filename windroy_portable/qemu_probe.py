@@ -4,7 +4,7 @@ import subprocess
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from core import create_qemu_disk, emulator_environment, qemu_command
+from core import create_qemu_disk, diagnose_qemu_disk, emulator_environment, qemu_command
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -15,7 +15,7 @@ class Probe(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title('Essai QEMU — Android portable')
-        self.geometry('730x570')
+        self.geometry('730x610')
         self.proc = None
         self.log = None
         self.protocol('WM_DELETE_WINDOW', self.close)
@@ -37,6 +37,7 @@ class Probe(tk.Tk):
             ttk.Button(row, text='Parcourir…', command=lambda v=variable, t=types: self.select(v, t)).pack(side='left', padx=4)
         ttk.Label(outer, text='Disque : donnees-qemu/android.qcow2 (16 Go maximum, fichier évolutif)', wraplength=690).pack(anchor='w', pady=4)
         ttk.Button(outer, text='1. Créer le disque virtuel', command=self.make_disk).pack(anchor='w')
+        ttk.Button(outer, text='Diagnostiquer le disque en lecture seule', command=self.diagnose_disk).pack(anchor='w')
         for label, value in [('Live : pas de disque', 'live'), ('Installation depuis l’ISO sur le disque virtuel', 'install'), ('Démarrer le disque virtuel installé', 'disk')]:
             ttk.Radiobutton(outer, text=label, variable=self.boot, value=value).pack(anchor='w')
         resources = ttk.Frame(outer); resources.pack(anchor='w', pady=3)
@@ -72,6 +73,24 @@ class Probe(tk.Tk):
             messagebox.showerror('Création impossible', str(exc)); return
         self.boot.set('install')
         self.status.set('Disque créé. Sélectionnez Installation, puis démarrez QEMU.')
+
+    def diagnose_disk(self):
+        if self.proc and self.proc.poll() is None:
+            messagebox.showerror('QEMU en cours', 'Fermez QEMU avant le diagnostic.'); return
+        try:
+            exe = Path(self.qemu.get()).resolve()
+            disk = self.disk.resolve()
+            runtime = (ROOT / '.runtime').resolve()
+            if not all(path.is_relative_to(ROOT.resolve()) for path in (exe, disk, runtime)):
+                raise ValueError('QEMU, le disque et .runtime doivent rester dans le projet.')
+            env = emulator_environment(ROOT)
+            report = diagnose_qemu_disk(exe.parent / 'qemu-img.exe', disk, env, runtime / 'temp')
+            report_path = runtime / 'diagnostic-disque.txt'
+            report_path.write_text(report, encoding='utf-8')
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            messagebox.showerror('Diagnostic impossible', str(exc)); return
+        self.status.set('Diagnostic terminé : .runtime/diagnostic-disque.txt')
+        messagebox.showinfo('Diagnostic terminé', 'Envoyez le fichier .runtime/diagnostic-disque.txt. Le disque n’a pas été modifié.')
 
     def start(self):
         if self.proc and self.proc.poll() is None:

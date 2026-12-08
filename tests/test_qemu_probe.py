@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'windroy_portable'))
-from core import qemu_command, create_qemu_disk
+from core import qemu_command, create_qemu_disk, diagnostic_mbr, diagnose_qemu_disk
 from unittest.mock import patch
 
 class QemuProbeTest(unittest.TestCase):
@@ -62,6 +62,46 @@ class QemuProbeTest(unittest.TestCase):
             self.assertEqual(command[command.index('-boot') + 1], 'c')
             self.assertNotIn('-cdrom', command)
             with self.assertRaises(ValueError): qemu_command(exe, iso, root / 'missing.qcow2', 'install')
+
+    def test_mbr_diagnostic(self):
+        data = bytearray(512)
+        data[510:512] = b'\x55\xaa'
+        data[446] = 0x80
+        data[450] = 0x83
+        data[454:458] = (2048).to_bytes(4, 'little')
+        data[458:462] = (1024).to_bytes(4, 'little')
+        result = diagnostic_mbr(bytes(data), 4096 * 512)
+        self.assertIn('type 0x83, active oui', result)
+        self.assertIn('dans le disque', result)
+        self.assertIn('hors disque', diagnostic_mbr(bytes(data), 512))
+        self.assertIn('absente', diagnostic_mbr(bytes(512), 512))
+        with self.assertRaises(ValueError): diagnostic_mbr(b'', 512)
+
+    @patch('core.subprocess.run')
+    def test_read_only_disk_diagnostic_and_backing_refusal(self, run):
+        import json
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            exe, disk = root / 'qemu-img.exe', root / 'android.qcow2'
+            exe.touch(); disk.write_bytes(b'original')
+            info = {'format': 'qcow2', 'virtual-size': 16384}
+            def fake_run(args, **kwargs):
+                if args[1] == 'info':
+                    return SimpleNamespace(returncode=0, stdout=json.dumps(info), stderr='')
+                output = next(a[3:] for a in args if a.startswith('of='))
+                Path(output).write_bytes(bytes(510) + b'\x55\xaa')
+                self.assertIn('if=' + str(disk), args)
+                self.assertIn('count=1', args)
+                return SimpleNamespace(returncode=0, stdout='', stderr='')
+            run.side_effect = fake_run
+            report = diagnose_qemu_disk(exe, disk, {}, root / 'temp')
+            self.assertIn('Signature MBR 55aa : présente', report)
+            self.assertEqual(disk.read_bytes(), b'original')
+            self.assertEqual(list((root / 'temp').iterdir()), [])
+            info['backing-filename'] = 'other.qcow2'
+            with self.assertRaises(ValueError): diagnose_qemu_disk(exe, disk, {}, root / 'temp')
+            self.assertEqual(run.call_count, 3)
 
     @patch('core.subprocess.run')
     def test_disk_create_never_overwrites(self, run):

@@ -131,6 +131,11 @@ l'installateur ISO directement sur le PC ni sur une clé USB.
   le Gestionnaire des tâches. Une activité CPU ne garantit pas que ça progresse.
 - « BIOS QEMU introuvable » : vérifie qemu\share\bios-256k.bin et garde toute
   l'archive extraite. Certaines distributions utilisent qemu\share\qemu.
+- Pour diagnostiquer le disque virtuel, ferme toutes les fenêtres QEMU, puis
+  clique « Diagnostiquer le disque en lecture seule » dans Test-QEMU.bat.
+  Envoie .runtime\diagnostic-disque.txt. Le test lit les métadonnées et le
+  premier secteur uniquement : il ne répare pas GRUB ni ne vérifie le système
+  de fichiers. Il refuse les disques avec fichier externe déclaré.
 - GRUB « Error 17 » : la partition indiquée peut être illisible ou incorrecte.
   Note le message complet ; ne reformate pas et ne réinstalle pas sans sauvegarde.
 - Écran « Booting from Hard Disk » bloqué : le chargeur de démarrage peut manquer

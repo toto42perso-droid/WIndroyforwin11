@@ -158,3 +158,58 @@ def create_qemu_disk(qemu_img, destination, env):
         # Leave the new file in place for inspection; never remove a pre-existing disk.
         raise RuntimeError('Création incomplète. Le fichier créé est conservé : ' + str(destination) + ' — ' + str(exc)) from exc
 
+
+
+def diagnostic_mbr(data, virtual_size):
+    """Describe only the MBR table; do not infer filesystem or GRUB health."""
+    if len(data) != 512:
+        raise ValueError('Lecture du premier secteur incomplète.')
+    lines = ['Signature MBR 55aa : ' + ('présente' if data[510:512] == b'\x55\xaa' else 'absente')]
+    if data[510:512] != b'\x55\xaa':
+        return '\n'.join(lines + ['Table MBR non interprétée.'])
+    found = False
+    for i in range(4):
+        entry = data[446 + i * 16:462 + i * 16]
+        kind = entry[4]
+        start = int.from_bytes(entry[8:12], 'little')
+        size = int.from_bytes(entry[12:16], 'little')
+        if not kind and not start and not size:
+            continue
+        found = True
+        marker = 'oui' if entry[0] == 0x80 else ('non' if entry[0] == 0 else f'invalide 0x{entry[0]:02x}')
+        bounds = 'hors disque' if (start + size) * 512 > virtual_size else 'dans le disque'
+        lines.append(f'Partition MBR {i+1} : type 0x{kind:02x}, active {marker}, début LBA {start}, secteurs {size}, {bounds}.')
+        if kind == 0xee:
+            lines.append('Partition GPT protectrice détectée : la table GPT n’est pas analysée.')
+    if not found:
+        lines.append('Aucune entrée de partition MBR trouvée.')
+    lines.append('Ce diagnostic ne vérifie ni le système de fichiers ni la configuration GRUB.')
+    return '\n'.join(lines)
+
+
+def diagnose_qemu_disk(qemu_img, disk, env, temp_dir):
+    """Inspect metadata and one guest sector using read-only input, never repair."""
+    import json
+    import tempfile
+    qemu_img, disk, temp_dir = Path(qemu_img), Path(disk), Path(temp_dir)
+    if not qemu_img.is_file() or not disk.is_file():
+        raise ValueError('qemu-img.exe ou disque virtuel introuvable.')
+    def run(args):
+        result = subprocess.run(args, env=env, capture_output=True, text=True, timeout=60,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        if result.returncode:
+            raise RuntimeError((result.stderr or result.stdout or 'Échec de qemu-img').strip())
+        return result.stdout
+    info = json.loads(run([str(qemu_img), 'info', '--output=json', '-f', 'qcow2', str(disk)]))
+    if info.get('format') != 'qcow2' or not isinstance(info.get('virtual-size'), int):
+        raise ValueError('Métadonnées qcow2 inattendues.')
+    if info.get('backing-filename') or info.get('full-backing-filename') or info.get('format-specific', {}).get('data', {}).get('data-file'):
+        raise ValueError('Disque avec fichier externe : diagnostic refusé par sécurité.')
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='disk-diagnostic-', dir=temp_dir) as tmp:
+        sector = Path(tmp) / 'sector.bin'
+        run([str(qemu_img), 'dd', '-f', 'qcow2', '-O', 'raw', 'if=' + str(disk),
+             'of=' + str(sector), 'bs=512', 'count=1'])
+        data = sector.read_bytes()
+    return (f"Diagnostic en lecture seule du disque qcow2\nCapacité virtuelle : {info['virtual-size']} octets\n"
+            + diagnostic_mbr(data, info['virtual-size']) + '\n')

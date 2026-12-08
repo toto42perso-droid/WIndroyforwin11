@@ -78,3 +78,7 @@ Documentation des commandes GPS et capteurs : [console Android Emulator](https:/
 ## Archive de téléchargement
 
 Le fichier `Android-portable-Windows.zip` contient le lanceur et les scripts, **sans** le SDK, l'image Android ni les données utilisateur. Après une modification du code, régénérez-le avec `python tools/creer_zip.py` avant de publier. Décompressez l'archive dans un dossier inscriptible puis exécutez `Preparer.bat`.
+
+### Diagnostic non destructif du disque QEMU
+
+Fermez toutes les instances QEMU utilisant le disque, puis cliquez sur **Diagnostiquer le disque en lecture seule**. Le programme utilise `qemu-img info` et lit une copie temporaire du premier secteur invité dans `.runtime/temp/` ; le rapport `.runtime/diagnostic-disque.txt` décrit la table MBR, pas le système de fichiers, la table GPT ou la configuration GRUB. Aucun formatage ou réparation n'est effectué. Les images déclarant un fichier externe sont refusées. L'outil ne peut pas empêcher un autre logiciel de modifier le disque simultanément : fermez-le avant de commencer. Les messages d'erreur peuvent contenir des chemins personnels.
