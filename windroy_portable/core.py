@@ -104,18 +104,24 @@ def describe_exit(code):
 
 def qemu_command(executable, iso, disk=None, boot='live', allow_reboot=False, serial_log=None, memory_mb=2048, cores=2):
     executable = Path(executable).resolve()
-    iso = Path(iso).resolve()
-    if not executable.is_file() or not iso.is_file():
-        raise ValueError('Sélectionnez un exécutable QEMU et un fichier ISO existants.')
-    if iso.suffix.lower() != '.iso':
-        raise ValueError('Le fichier Android doit être une image ISO.')
+    if not executable.is_file():
+        raise ValueError('Sélectionnez un exécutable QEMU existant.')
+    if boot not in ('live', 'install', 'disk'):
+        raise ValueError('Mode de démarrage invalide.')
+    iso_path = None
+    if boot != 'disk':
+        if iso is None:
+            raise ValueError('Sélectionnez un fichier ISO existant.')
+        iso_path = Path(iso).resolve()
+        if not iso_path.is_file():
+            raise ValueError('Sélectionnez un fichier ISO existant.')
+        if iso_path.suffix.lower() != '.iso':
+            raise ValueError('Le fichier Android doit être une image ISO.')
     # Different QEMU packages put BIOS files in share/ or share/qemu/.
     candidates = (executable.parent / 'share', executable.parent / 'share' / 'qemu')
     firmware = next((path for path in candidates if (path / 'bios-256k.bin').is_file()), None)
     if firmware is None:
         raise ValueError('BIOS QEMU introuvable : recherchez bios-256k.bin dans share ou share/qemu à côté de l’exécutable et décompressez toute son archive.')
-    if boot not in ('live', 'install', 'disk'):
-        raise ValueError('Mode de démarrage invalide.')
     if memory_mb not in (1024, 1536, 2048, 3072) or cores not in (1, 2, 4):
         raise ValueError('Mémoire ou nombre de processeurs invalide.')
     command = [str(executable), '-L', str(firmware), '-machine', 'pc,accel=tcg',
@@ -127,7 +133,7 @@ def qemu_command(executable, iso, disk=None, boot='live', allow_reboot=False, se
         disk_path = str(Path(disk).resolve()).replace(',', ',,')
         command += ['-drive', 'file=' + disk_path + ',format=qcow2,if=ide']
     if boot != 'disk':
-        command += ['-cdrom', str(iso), '-boot', 'd']
+        command += ['-cdrom', str(iso_path), '-boot', 'd']
     else:
         command += ['-boot', 'c']
     command += ['-nic', 'none', '-display', 'sdl']
@@ -158,6 +164,46 @@ def create_qemu_disk(qemu_img, destination, env):
         # Leave the new file in place for inspection; never remove a pre-existing disk.
         raise RuntimeError('Création incomplète. Le fichier créé est conservé : ' + str(destination) + ' — ' + str(exc)) from exc
 
+
+
+def available_memory_mb():
+    """Return currently available physical memory in MiB on Windows, else None."""
+    try:
+        import ctypes
+
+        class MemoryStatusEx(ctypes.Structure):
+            _fields_ = [('dwLength', ctypes.c_ulong), ('dwMemoryLoad', ctypes.c_ulong),
+                        ('ullTotalPhys', ctypes.c_ulonglong), ('ullAvailPhys', ctypes.c_ulonglong),
+                        ('ullTotalPageFile', ctypes.c_ulonglong), ('ullAvailPageFile', ctypes.c_ulonglong),
+                        ('ullTotalVirtual', ctypes.c_ulonglong), ('ullAvailVirtual', ctypes.c_ulonglong),
+                        ('ullAvailExtendedVirtual', ctypes.c_ulonglong)]
+        status = MemoryStatusEx()
+        status.dwLength = ctypes.sizeof(status)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return None
+        return int(status.ullAvailPhys // (1024 * 1024))
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def memory_shortfall(memory_mb, available_mb, reserve_mb=512):
+    """Return a warning when the guest leaves less than the host reserve free."""
+    if available_mb is None or memory_mb + reserve_mb <= available_mb:
+        return ''
+    return (f'Il ne reste qu’environ {available_mb} Mio de mémoire disponible, pour '
+            f'{memory_mb} Mio demandés plus la réserve de {reserve_mb} Mio. Fermez des '
+            'applications, ou choisissez moins de mémoire : autrement Windows peut '
+            'saturer la mémoire et tout devient très lent.')
+
+
+def serial_log_note(path):
+    """Explain an empty serial log without claiming the guest failed."""
+    path = Path(path)
+    if not path.exists():
+        return 'Le journal série n’a pas été créé : Android n’a probablement rien écrit sur ce port.'
+    if path.stat().st_size == 0:
+        return 'Le journal série est vide : Android n’a probablement rien écrit sur ce port.'
+    return ''
 
 
 def diagnostic_mbr(data, virtual_size):
@@ -217,7 +263,7 @@ def diagnose_qemu_disk(qemu_img, disk, env, temp_dir):
                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         if result.returncode:
             raise RuntimeError((result.stderr or result.stdout or 'Échec de qemu-img').strip())
-        return result.stdout
+        return (result.stdout or '') + (result.stderr or '')
     info = json.loads(run([str(qemu_img), 'info', '--output=json', '-f', 'qcow2', str(disk)]))
     if info.get('format') != 'qcow2' or not isinstance(info.get('virtual-size'), int):
         raise ValueError('Métadonnées qcow2 inattendues.')
@@ -248,15 +294,26 @@ def diagnose_qemu_disk(qemu_img, disk, env, temp_dir):
                     continue
                 block = Path(tmp) / f'prefix-{i}.bin'
                 try:
-                    run([str(qemu_img), 'dd', '-f', 'qcow2', '-O', 'raw', 'if=' + str(disk),
-                         'of=' + str(block), 'bs=512', 'count=' + str(start + 4)])
+                    output = run([str(qemu_img), 'dd', '-f', 'qcow2', '-O', 'raw', 'if=' + str(disk),
+                                  'of=' + str(block), 'bs=512', 'count=' + str(start + 4)])
                     prefix = block.read_bytes()
                     if len(prefix) < end:
-                        report += f'\nPartition {i+1} : lecture incomplète ({len(prefix)} octets sur {end}).'
+                        # Some qemu-img builds stop early on unallocated sectors of
+                        # a sparse qcow2 image. A temporary flattened copy avoids
+                        # that, and still never writes to the original disk.
+                        flat = Path(tmp) / 'flat.raw'
+                        run([str(qemu_img), 'convert', '-f', 'qcow2', '-O', 'raw',
+                             str(disk), str(flat)])
+                        if flat.stat().st_size >= end:
+                            prefix = flat.read_bytes()[:end]
+                    if len(prefix) < end:
+                        detail = ' '.join(output.split())[:200] or 'aucun détail'
+                        report += (f'\nPartition {i+1} : lecture incomplète ({len(prefix)} octets sur {end}) ; '
+                                   f'qemu-img indique : {detail}.')
                         continue
                     report += f'\nPartition {i+1} : ' + diagnostic_ext_superblock(prefix[(start + 2) * 512:end])
                 except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
                     report += f'\nPartition {i+1} : lecture impossible : {exc}'
 
-    return (f"Diagnostic en lecture seule du disque qcow2 (version préfixe 1)\nCapacité virtuelle : {info['virtual-size']} octets\n"
+    return (f"Diagnostic en lecture seule du disque qcow2 (version préfixe 2)\nCapacité virtuelle : {info['virtual-size']} octets\n"
             + report + '\n')

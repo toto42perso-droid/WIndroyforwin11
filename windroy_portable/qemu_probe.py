@@ -4,7 +4,8 @@ import subprocess
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from core import create_qemu_disk, diagnose_qemu_disk, emulator_environment, qemu_command
+from core import (available_memory_mb, create_qemu_disk, diagnose_qemu_disk,
+                  emulator_environment, memory_shortfall, qemu_command, serial_log_note)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -15,7 +16,7 @@ class Probe(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title('Essai QEMU — Android portable')
-        self.geometry('730x610')
+        self.geometry('760x680')
         self.proc = None
         self.log = None
         self.protocol('WM_DELETE_WINDOW', self.close)
@@ -48,7 +49,12 @@ class Probe(tk.Tk):
         ttk.Checkbutton(outer, text='Autoriser le redémarrage automatique (test)', variable=self.allow_reboot).pack(anchor='w')
         ttk.Checkbutton(outer, text='Enregistrer la sortie série pour diagnostic (expérimental)', variable=self.serial_debug).pack(anchor='w')
         ttk.Button(outer, text='2. Démarrer QEMU', command=self.start).pack(anchor='w', pady=3)
-        ttk.Label(outer, textvariable=self.status, wraplength=640).pack(anchor='w', pady=8)
+        ttk.Label(outer, textvariable=self.status, wraplength=700).pack(anchor='w', pady=8)
+        actions = ttk.LabelFrame(outer, text='Pendant l’essai QEMU', padding=6)
+        actions.pack(fill='x', pady=2)
+        ttk.Button(actions, text='Arrêter QEMU', command=self.stop).pack(side='left')
+        ttk.Button(actions, text='Ouvrir le journal QEMU', command=self.open_log).pack(side='left', padx=6)
+        ttk.Button(actions, text='Ouvrir le dossier des données', command=self.open_data).pack(side='left')
 
     def select(self, variable, types):
         path = filedialog.askopenfilename(filetypes=types)
@@ -92,18 +98,49 @@ class Probe(tk.Tk):
         self.status.set('Diagnostic terminé : .runtime/diagnostic-disque.txt')
         messagebox.showinfo('Diagnostic terminé', 'Envoyez le fichier .runtime/diagnostic-disque.txt. Le disque n’a pas été modifié.')
 
+    def open_log(self):
+        path = ROOT / '.runtime' / 'qemu-test.log'
+        if not path.exists():
+            messagebox.showinfo('Journal absent', 'Aucun journal : démarrez d’abord QEMU.'); return
+        self.reveal(path)
+
+    def open_data(self):
+        directory = ROOT / 'donnees-qemu'
+        directory.mkdir(parents=True, exist_ok=True)
+        self.reveal(directory)
+
+    def reveal(self, path):
+        import os
+        try:
+            os.startfile(str(path))
+        except (AttributeError, OSError) as exc:
+            messagebox.showerror('Ouverture impossible', str(exc))
+
     def start(self):
         if self.proc and self.proc.poll() is None:
             messagebox.showinfo('En cours', 'Fermez la fenêtre QEMU avant de relancer.'); return
+        self.serial_log = None
         try:
             exe = Path(self.qemu.get()).resolve()
-            iso = Path(self.iso.get()).resolve()
-            if not exe.is_relative_to(ROOT.resolve()) or not iso.is_relative_to(ROOT.resolve()):
-                raise ValueError('Placez QEMU et l’ISO dans le dossier du projet.')
+            if not exe.is_relative_to(ROOT.resolve()):
+                raise ValueError('Placez QEMU dans le dossier du projet.')
+            mode = self.boot.get()
+            iso = None
+            if mode != 'disk':
+                if not self.iso.get().strip():
+                    raise ValueError('Sélectionnez une image ISO pour ce mode.')
+                iso = Path(self.iso.get()).resolve()
+                if not iso.is_relative_to(ROOT.resolve()):
+                    raise ValueError('Placez l’ISO dans le dossier du projet.')
             if not self.disk.resolve().is_relative_to(ROOT.resolve()):
                 raise ValueError('Le disque doit rester dans le dossier du projet.')
             env = emulator_environment(ROOT)
             serial_log = ROOT / '.runtime' / 'qemu-serial.log' if self.serial_debug.get() else None
+            self.serial_log = serial_log
+            warning = memory_shortfall(int(self.memory.get()), available_memory_mb())
+            if warning and not messagebox.askyesno('Mémoire insuffisante', warning + '\n\nContinuer quand même ?'):
+                self.status.set('Lancement annulé pour éviter de saturer la mémoire.');
+                return
             cmd = qemu_command(exe, iso, self.disk, self.boot.get(),
                                allow_reboot=self.allow_reboot.get(), serial_log=serial_log,
                                memory_mb=int(self.memory.get()), cores=int(self.cores.get()))
@@ -118,6 +155,13 @@ class Probe(tk.Tk):
         self.status.set('QEMU est lancé. Le démarrage peut être très lent. Journal : .runtime/qemu-test.log')
         self.after(1000, self.watch)
 
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            self.status.set('Arrêt de QEMU demandé…')
+        else:
+            self.status.set('QEMU n’est pas lancé.')
+
     def close_log(self):
         if self.log:
             self.log.close()
@@ -131,7 +175,15 @@ class Probe(tk.Tk):
         else:
             self.close_log()
             self.proc = None
-            self.status.set(f'QEMU est arrêté (code {code}). Journal : .runtime/qemu-test.log')
+            message = f'QEMU est arrêté (code {code}). Journal : .runtime/qemu-test.log'
+            if code == 0:
+                message += ('\nCode 0 : QEMU s’est arrêté normalement. Cela ne prouve pas '
+                            'qu’Android a démarré ; un invité qui redémarre ou s’arrête '
+                            'produit aussi ce code.')
+            if self.serial_log is not None:
+                note = serial_log_note(self.serial_log)
+                message += '\n' + (note or 'Le journal série contient des données : .runtime/qemu-serial.log')
+            self.status.set(message)
 
     def close(self):
         if self.proc and self.proc.poll() is None:

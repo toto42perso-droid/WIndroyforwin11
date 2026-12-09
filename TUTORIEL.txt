@@ -118,8 +118,9 @@ espace personnel : le formater ou y réinstaller Android peut effacer ses donné
    disque amorçable. Une autre image peut se comporter différemment. Ne promets
    pas que l'installation d'un chargeur fonctionnera ; demande de l'aide si besoin.
 6) Après une installation réussie, ferme QEMU, choisis « Démarrer le disque
-   virtuel installé », puis clique sur « 2. Démarrer QEMU ». Garde le champ ISO
-   sélectionné même si ce mode ne connecte pas l'ISO à la machine invitée.
+   virtuel installé », puis clique sur « 2. Démarrer QEMU ». Ce mode ne connecte
+   pas l'ISO : le champ Image Android peut rester vide, et un ISO déplacé ou
+   supprimé ne bloque plus le démarrage.
 
 Le disque invité est un fichier local, pas ton disque physique. QEMU n'attache
 aucun disque physique ou dossier partagé dans ces modes. Ne lance jamais
@@ -136,7 +137,10 @@ l'installateur ISO directement sur le PC ni sur une clé USB.
   Envoie .runtime\diagnostic-disque.txt. Le test lit les métadonnées et le
   premier secteur puis le début du disque jusqu’au superbloc des partitions
   Linux MBR valides (8 Mio maximum, copie temporaire supprimée) : il ne
-  répare pas GRUB et ne vérifie pas l’intégrité du système de fichiers. Il refuse les disques avec fichier externe déclaré.
+  répare pas GRUB et ne vérifie pas l’intégrité du système de fichiers. Il refuse
+  les disques avec fichier externe déclaré. Si la lecture directe est incomplète,
+  il crée une copie brute temporaire dans .runtime\temp (supprimée ensuite) et
+  indique la cause signalée par qemu-img.
 - GRUB « Error 17 » : la partition indiquée peut être illisible ou incorrecte.
   Note le message complet ; ne reformate pas et ne réinstalle pas sans sauvegarde.
 - Écran « Booting from Hard Disk » bloqué : le chargeur de démarrage peut manquer
@@ -149,6 +153,14 @@ l'installateur ISO directement sur le PC ni sur une clé USB.
   remplacé à chaque essai avec cette option. Selon l'ISO, il peut rester vide :
   le système invité doit envoyer ses messages sur le port série. Ferme QEMU
   avant de le lire et masque les informations personnelles avant de le partager.
+- Les boutons « Arrêter QEMU », « Ouvrir le journal QEMU » et « Ouvrir le dossier
+  des données » restent accessibles pendant un essai. Un code 0 à la fermeture
+  signifie seulement que QEMU s'est arrêté normalement : Android peut avoir
+  redémarré ou s'être arrêté aussi. Si tu as coché la sortie série, le panneau
+  précise si le journal est vide ; ce n'est pas une preuve de panne.
+- Avant le démarrage, le programme compare la mémoire demandée à la mémoire
+  disponible (réserve de 512 Mio) et demande confirmation si elle risque de
+  manquer. C'est une estimation, pas une mesure exacte.
 - Pour demander de l'aide, ferme QEMU et ouvre .runtime\qemu-test.log. Envoie le
   message d'erreur et les dernières lignes ; masque tes chemins personnels si tu
   le souhaites. Le journal est remplacé à chaque lancement.

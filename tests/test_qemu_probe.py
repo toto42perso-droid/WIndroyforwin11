@@ -4,7 +4,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'windroy_portable'))
-from core import qemu_command, create_qemu_disk, diagnostic_mbr, diagnose_qemu_disk, diagnostic_ext_superblock
+from core import (qemu_command, create_qemu_disk, diagnostic_mbr, diagnose_qemu_disk,
+                  diagnostic_ext_superblock, memory_shortfall, serial_log_note)
 from unittest.mock import patch
 
 class QemuProbeTest(unittest.TestCase):
@@ -62,6 +63,33 @@ class QemuProbeTest(unittest.TestCase):
             self.assertEqual(command[command.index('-boot') + 1], 'c')
             self.assertNotIn('-cdrom', command)
             with self.assertRaises(ValueError): qemu_command(exe, iso, root / 'missing.qcow2', 'install')
+
+    def test_disk_mode_needs_no_iso_and_install_still_does(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'share').mkdir(); (root / 'share' / 'bios-256k.bin').touch()
+            exe, disk = root / 'qemu.exe', root / 'disk.qcow2'
+            exe.touch(); disk.touch()
+            # A stale or deleted ISO must not block a previously installed disk.
+            command = qemu_command(exe, root / 'deleted.iso', disk, 'disk')
+            self.assertNotIn('-cdrom', command)
+            self.assertEqual(command[command.index('-boot') + 1], 'c')
+            with self.assertRaises(ValueError): qemu_command(exe, None, disk, 'install')
+            with self.assertRaises(ValueError): qemu_command(exe, None, None, 'live')
+
+    def test_memory_and_serial_warnings(self):
+        self.assertEqual(memory_shortfall(2048, None), '')
+        self.assertEqual(memory_shortfall(1024, 8192), '')
+        self.assertIn('512 Mio', memory_shortfall(1024, 1200))
+        self.assertEqual(memory_shortfall(1024, 1536), '')
+        self.assertIn('Mio', memory_shortfall(1024, 1100))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'serial.log'
+            self.assertIn('n’a pas été créé', serial_log_note(path))
+            path.touch()
+            self.assertIn('est vide', serial_log_note(path))
+            path.write_text('kernel panic', encoding='utf-8')
+            self.assertEqual(serial_log_note(path), '')
 
     def test_mbr_diagnostic(self):
         data = bytearray(512)
